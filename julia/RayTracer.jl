@@ -199,7 +199,7 @@ function ToRgbColor(c::Color)::RGBColor
 end
 
 function GetPoint(camera::Camera, x::Int, y::Int, screenWidth::Int, screenHeight::Int)
-    recenterX = (x - (screenWidth / 2.0)) / 2.0 / screenWidth
+    recenterX = (x - (screenWidth / 2.0)) / 2.0 / screenHeight
     recenterY = -(y - (screenHeight / 2.0)) / 2.0 / screenHeight
     return Norm(camera.forward + ((camera.right * recenterX) + (camera.up * recenterY)))
 end
@@ -231,7 +231,7 @@ function GetSurfaceProperties(s::Surface, pos::Vector)::SurfaceProperties
         condition = Int32(floor(pos.x) + floor(pos.z)) & 1 != 0
         color = condition ? White : Black
         reflect = condition ? 0.1 : 0.7
-        SurfaceProperties(color, White, reflect, 250.0)
+        SurfaceProperties(color, White, reflect, 150.0)
     end
 end
 
@@ -297,11 +297,11 @@ function Shade(scene::Scene, isect::Intersection, depth::Int)
     d = isect.ray.dir;
     pos = (d * isect.dist) + isect.ray.start;
     normal = GetNormal(isect.thing, pos);
-    reflectDir = Norm(d - ((normal * (normal * d)) * 2.0))
+    reflectDir = d - ((normal * (normal * d)) * 2.0)
 
     surface =  GetSurfaceProperties(isect.thing.surface, pos);
 
-    naturalColor = Background + GetNaturalColor(scene, surface, pos, normal, reflectDir);
+    naturalColor = Background + GetNaturalColor(scene, surface, pos, normal, Norm(reflectDir));
     reflectedColor = (depth >= maxDepth) ? Grey : GetReflectionColor(scene, surface, pos, reflectDir, depth);
 
     return naturalColor + reflectedColor;
@@ -340,11 +340,8 @@ function Render(scene::Scene, width::Int, height::Int)
     camera = scene.camera
     image = Image(width, height)
 
-    w = image.width - 1
-    h = image.height - 1
-
-    for y in 0:h, x in 0:w
-        pt    = GetPoint(camera, x, y, w, h)
+    for y in 0:(height - 1), x in 0:(width - 1)
+        pt    = GetPoint(camera, x, y, width, height)
         ray   = Ray(scene.camera.pos, pt)
         color = TraceRay(scene, ray, 0)
         image.data[y * image.width + x + 1] = ToRgbColor(color)

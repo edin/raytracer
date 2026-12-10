@@ -75,9 +75,9 @@ type Camera(pos: Vector, lookAt:Vector) =
         let yf = double y
         let wf = double w
         let hf = double h
-        let recenterX = (xf - (wf / 2.0)) / 2.0 / wf
+        let recenterX = (xf - (wf / 2.0)) / 2.0 / hf
         let recenterY = -(yf - (hf / 2.0)) / 2.0 / hf
-        let result = (c.Forward + (recenterX * c.Right) + (recenterY * c.Up)).Norm()
+        let result = ((recenterX * c.Right) + (recenterY * c.Up) + c.Forward).Norm()
         result
 
 [<StructAttribute>]
@@ -103,7 +103,7 @@ let GetSurfaceProperties(surface: Surface, pos: Vector) : SurfaceProperties =
         let condition = (int(floor(pos.X) + floor(pos.Z)) % 2) <> 0
         let color = if condition then White else Black
         let reflect = if condition then 0.1 else 0.7
-        SurfaceProperties(color, White, reflect, 250.0)
+        SurfaceProperties(color, White, reflect, 150.0)
 
 type Thing =
     | Plane of Normal : Vector * Offset : double * Surface: Surface
@@ -147,7 +147,7 @@ type Scene() =
     member s.Things : Thing[] = [|
         Plane(Vector(0.0, 1.0, 0.0), 0.0, Checkerboard);
         Sphere(Vector(0.0, 1.0, -0.25), 1.0, Shiny);
-        Sphere(Vector(-1.0, 0.5, 1.5), 0.5, Shiny)
+        Sphere(Vector(-1.0, 0.5, 1.5), 0.5 * 0.5, Shiny)
     |]
     member s.Lights : Light[] = [|
         Light(Vector(-2.0, 2.5, 0.0), Color(0.49, 0.07, 0.07));
@@ -278,11 +278,11 @@ type Renderer(scene: Scene, maxDepth: int) =
         result
 
     member r.Render(image: Image) =
-        let w = image.W-1
-        let h = image.H-1
+        let w = image.W
+        let h = image.H
         let data = image.Data
-        for y in 0 .. h do
-            for x in 0 .. w do
+        for y in 0 .. h - 1 do
+            for x in 0 .. w - 1 do
                 let pt = scene.Camera.GetPoint(x, y, w, h)
                 let ray = Ray(scene.Camera.Pos, pt)
                 data.Add(r.TraceRay(ray, 0).ToRGBColor())

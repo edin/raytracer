@@ -3,45 +3,61 @@ program DelphiRayTracer;
 {$APPTYPE CONSOLE}
 
 uses
-  Vcl.Graphics, Windows,
-  SysUtils, Diagnostics,
+  SysUtils,
+  RenderBitmap,
   RayTracer in 'RayTracer.pas';
 
 var
   sc: Scene;
   rt: RayTracerEngine;
-  bmp: Vcl.Graphics.TBitmap;
-  sw: TStopwatch;
+  bmp: TBitmap;
+  startTime, elapsed: UInt64;
+  width, height, i: Integer;
+  outputName: string;
 
 begin
-
   try
-    bmp := Vcl.Graphics.TBitmap.Create;
-    bmp.PixelFormat := pf32bit;
-    bmp.Width := 500;
-    bmp.Height := 500;
+    width := 500;
+    height := 500;
+    outputName := 'delphi-ray-tracer.bmp';
+    i := 1;
+    while i <= ParamCount do
+    begin
+      if i = ParamCount then
+        raise Exception.Create('Missing value for ' + ParamStr(i));
+      if ParamStr(i) = '--width' then
+        width := StrToInt(ParamStr(i + 1))
+      else if ParamStr(i) = '--height' then
+        height := StrToInt(ParamStr(i + 1))
+      else if ParamStr(i) = '--output' then
+        outputName := ParamStr(i + 1)
+      else
+        raise Exception.Create('Unknown option ' + ParamStr(i));
+      Inc(i, 2);
+    end;
+    if (width < 1) or (height < 1) then
+      raise Exception.Create('Width and height must be positive');
 
-    sw := TStopwatch.Create;
-
-    sw.Start;
+    bmp := TBitmap.Create(width, height);
+    startTime := GetTickCount64;
     sc := Scene.Create();
     rt := RayTracerEngine.Create();
     rt.Render(sc, bmp);
-    sw.Stop;
+    elapsed := GetTickCount64 - startTime;
 
-    bmp.SaveToFile('delphi-ray-tracer.bmp');
+    bmp.SaveToFile(outputName);
 
     sc.Free;
     rt.Free;
     bmp.Free;
 
-    Writeln('Completed in: ' + IntToStr(sw.ElapsedMilliseconds) + ' ms');
-
-    readln;
-
+    Writeln('render time_ms=', elapsed, ' width=', width,
+      ' height=', height, ' output="', outputName, '"');
   except
     on E: Exception do
+    begin
       Writeln(E.ClassName, ': ', E.Message);
+      ExitCode := 1;
+    end;
   end;
-
 end.

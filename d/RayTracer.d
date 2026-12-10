@@ -88,7 +88,7 @@ struct Color
     private static ubyte clamp(double c)
     {
         const double value = std.algorithm.comparison.clamp(c * 255.0, 0.0, 255.0);
-        return to!ubyte(value);
+        return cast(ubyte)value;
     }
 }
 
@@ -109,10 +109,10 @@ final class Camera
         this.up = 1.5 * this.forward.cross(this.right).norm;
     }
 
-    private Vector getPoint(int x, int y, int screenWidth, int screenHeight, int scale)
+    private Vector getPoint(int x, int y, int screenWidth, int screenHeight)
     {
-        const double recenterX = (x - (screenWidth / 2.0)) / 2.0 / scale;
-        const double recenterY = -(y - (screenHeight / 2.0)) / 2.0 / scale;
+        const double recenterX = (x - (screenWidth / 2.0)) / 2.0 / screenHeight;
+        const double recenterY = -(y - (screenHeight / 2.0)) / 2.0 / screenHeight;
         const Vector vx = recenterX * this.right;
         const Vector vy = recenterY * this.up;
         const Vector v = vx + vy;
@@ -375,13 +375,12 @@ final class RayTracerEngine
         Ray ray = Ray(camera.pos, Vector(0, 0, 0));
         int w = image.width;
         int h = image.height;
-        int scale = min(w, h);
 
         for (int y = 0; y < h; ++y)
         {
             for (int x = 0; x < w; ++x)
             {
-                ray.dir = camera.getPoint(x, y, w, h, scale);
+                ray.dir = camera.getPoint(x, y, w, h);
                 RGBColor color = this.traceRay(ray, 0).toDrawingColor;
                 image.setColor(x, y, color);
             }
@@ -414,7 +413,7 @@ final class Image
 
     public void setColor(int x, int y, ref RGBColor color)
     {
-        this._data[y * _height + x] = color;
+        this._data[y * _width + x] = color;
     }
 
     public void save(string fileName)

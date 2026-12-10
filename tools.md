@@ -4,15 +4,17 @@ The root `ray` wrapper is the default workflow for samples. It reads `projects.x
 
 Per-language `run.bat` and `run.sh` scripts are intentionally not part of the workflow anymore. Keep build/run commands in `projects.xml` so local runs, CI, and Docker can use the same source of truth.
 
-To build the tool on Windows install dotnet and build the project:
+Install the .NET 10 SDK and build the runner.
 
-https://dotnet.microsoft.com/download/dotnet/5.0
+https://dotnet.microsoft.com/download/dotnet/10.0
 
 ```cmd
   dotnet build tools\Tools.csproj
 ```
 
 ## Compare image
+
+Run `ray check-all` from the repository root to build each sample in `projects.xml` once and check both 200Ã—200 and 300Ã—200 against the saved TypeScript references. The command compares decoded RGB pixels, reports mismatches or toolchain failures, and continues through the remaining samples. Exit code 0 means every check passed. Use `--timeout SECONDS` to change the 120-second limit per build or render. The Delphi sample uses Free Pascal and standard Pascal runtime units. On Windows, install Free Pascal with the x86-64 Windows target. On Linux, install the system Free Pascal compiler. Put fpc on PATH or set RAY_FPC to the compiler executable. Open delphi/DelphiRayTracer.dpr in Delphi to build with the Embarcadero compiler.
 
 ```cmd
   ray imagediff --source "c\c-raytracer.bmp" --target "php\php-ray-tracer.bmp"
@@ -85,6 +87,8 @@ language names; JSON keeps project folder names for automation. Use `--skip`
 with a comma-separated list of project folder names when a compiler is not
 available in the current environment.
 
+On Windows, peak memory is the maximum committed memory for the sample's job, including child processes, across the measured runs. A zero means the runner could not collect a measurement. On other platforms the runner samples the launched process's peak working set.
+
 Samples should accept `--width`, `--height`, and `--output`, then print one render line in this form:
 
 ```text
@@ -95,19 +99,14 @@ The `time` command wraps every sample with process-level timing and peak memory 
 
 ## Docker
 
-The Docker image installs the ray tool and most Linux toolchains needed by
-`projects.xml`.
+The Linux amd64 Docker image includes the toolchains for all samples in
+`projects.xml` and both TypeScript reference BMPs.
 
 ```cmd
-  docker build -t raytracer-bench .
-  docker run --rm raytracer-bench
-  docker run --rm raytracer-bench time-all --width 800 --height 600 --iterations 3 --format text --timeout 120 --skip swift
-  docker run --rm raytracer-bench time-all --width 800 --height 600 --iterations 3 --format json --timeout 120 --skip swift
+docker build -t raytracer-bench .
+docker run --rm raytracer-bench check-all
+docker run --rm raytracer-bench time-all
 ```
 
-The image currently targets the common Linux set: .NET, C, C++, D/LDC,
-Fortran, Go, Haskell, Java, JavaScript, Julia, Nim, PHP, Python, Ruby, Rust,
-Scala, TypeScript, Crystal, Zig, and V. Swift is not included yet because the
-official Linux setup is better handled as a separate Swift-based image or a
-later multi-stage image.
-
+The pixel checks use 200×200 and 300×200. The benchmark defaults to 500×500
+and two iterations per sample.

@@ -2,7 +2,27 @@ import math
 import time
 import argparse
 
-from PIL import Image
+import struct
+
+
+class BitmapImage:
+    def __init__(self, width, height):
+        self.width = width
+        self.height = height
+        self.pixels = bytearray(width * height * 4)
+
+    def set_pixel(self, x, y, color):
+        r, g, b = color
+        offset = (y * self.width + x) * 4
+        struct.pack_into("<BBBB", self.pixels, offset, b, g, r, 255)
+
+    def save(self, path):
+        size = len(self.pixels)
+        with open(path, "wb") as output:
+            output.write(struct.pack("<2sIII", b"BM", 54 + size, 0, 54))
+            output.write(struct.pack("<IiiHH6I", 40, self.width, -self.height,
+                                     1, 32, 0, size, 0, 0, 0, 0))
+            output.write(self.pixels)
 
 FarAway = 1000000
 
@@ -173,7 +193,7 @@ class CheckerboardSurface:
         return 0.7
 
     def roughness(self):
-        return 250
+        return 150
 
 SurfaceShiny        = ShinySurface()
 SurfaceCheckerboard = CheckerboardSurface()
@@ -222,11 +242,12 @@ class RayTracer:
 
     def getNaturalColor(self, thing, pos: Vector, norm: Vector, rd: Vector):
         color = ColorDefaultColor
+        unitReflectDir = rd.norm()
         for light in self.scene.lights:
-            color = self.addLight(color, light, pos, norm, thing, rd)
+            color = self.addLight(color, light, pos, norm, thing, unitReflectDir)
         return color
 
-    def addLight(self, col, light, pos, norm, thing, rd):
+    def addLight(self, col, light, pos, norm, thing, unitReflectDir):
         ldis  = light.pos.minus(pos)
         livec = ldis.norm()
         ray = Ray(pos, livec)
@@ -238,7 +259,7 @@ class RayTracer:
             return col
 
         illum    = livec.dot(norm)
-        specular = livec.dot(rd.norm())
+        specular = livec.dot(unitReflectDir)
 
         surface = thing.surface()
 
@@ -251,7 +272,7 @@ class RayTracer:
         return col.plus(lcolor.times(surfaceDiffuse)).plus(scolor.times(surfaceSpecular))
 
     def getPoint(self, x, y, camera, screenWidth, screenHeight):
-        cx =  (x - (screenWidth  / 2.0)) / 2.0 / screenWidth
+        cx =  (x - (screenWidth  / 2.0)) / 2.0 / screenHeight
         cy = -(y - (screenHeight / 2.0)) / 2.0 / screenHeight
         return camera.right.times(cx).plus(camera.up.times(cy)).plus(camera.forward).norm()
 
@@ -260,7 +281,7 @@ class RayTracer:
             for x in range(0,screenWidth):
                 ray = Ray(self.scene.camera.pos, self.getPoint(x, y, self.scene.camera, screenWidth, screenHeight))
                 color = self.traceRay(ray, 0)
-                image.putpixel((x,y), color.toDrawingColor())
+                image.set_pixel(x, y, color.toDrawingColor())
 
 class Scene:
     def __init__(self):
@@ -281,12 +302,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--width", type=int, default=500)
     parser.add_argument("--height", type=int, default=500)
-    parser.add_argument("--output", default="py-ray-tracer.png")
+    parser.add_argument("--output", default="py-ray-tracer.bmp")
     options = parser.parse_args()
 
     width  = options.width
     height = options.height
-    image =  Image.new("RGB", (width, height), "white")
+    image =  BitmapImage(width, height)
 
     rayTracer = RayTracer(Scene())
     t1 = time.time()

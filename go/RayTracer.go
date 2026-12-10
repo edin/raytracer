@@ -532,9 +532,9 @@ func (rayTracer *RayTracerEngine) getNaturalColor(thing Thing, pos *Vector, norm
 	return resultColor
 }
 
-func (rayTracer *RayTracerEngine) getPoint(x int, y int, camera Camera, screenWidth int, screenHeight int, scale int) Vector {
-	var recenterX = (float64(x) - (float64(screenWidth) / 2.0)) / 2.0 / float64(scale)
-	var recenterY = -(float64(y) - (float64(screenHeight) / 2.0)) / 2.0 / float64(scale)
+func (rayTracer *RayTracerEngine) getPoint(x int, y int, camera Camera, screenWidth int, screenHeight int) Vector {
+	var recenterX = (float64(x) - (float64(screenWidth) / 2.0)) / 2.0 / float64(screenHeight)
+	var recenterY = -(float64(y) - (float64(screenHeight) / 2.0)) / 2.0 / float64(screenHeight)
 
 	var vx = camera.right.mul(recenterX)
 	var vy = camera.up.mul(recenterY)
@@ -551,13 +551,9 @@ func (rayTracer *RayTracerEngine) render(img *image.RGBA, w int, h int) {
 	var ray Ray
 	ray.start = camera.pos
 
-	var scale = h
-	if scale > w {
-		scale = w
-	}
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
-			var dir = rayTracer.getPoint(x, y, camera, w, h, scale)
+			var dir = rayTracer.getPoint(x, y, camera, w, h)
 			ray.dir = dir
 			color := rayTracer.traceRay(&ray, 0)
 			img.Set(x, y, color.toDrawingColor())

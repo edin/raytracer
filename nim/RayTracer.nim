@@ -290,7 +290,7 @@ func traceRay(scene: var Scene, start, dir: Vector, depth: int): Color{.noinit.}
 ### Render Scene
 func getPoint(x, y: int, camera: Camera, sw, sh: float64): Vector =
   let
-    recenterX = (x.float64 - (sw / 2.0)) / (2.0 * sw)
+    recenterX = (x.float64 - (sw / 2.0)) / (2.0 * sh)
     recenterY = -(y.float64 - (sh / 2.0)) / (2.0 * sh)
     vx = camera.right * recenterX
     vy = camera.up * recenterY

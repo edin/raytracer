@@ -1,4 +1,4 @@
-require "imageruby"
+require_relative "Image"
 
 class Vector
   attr_accessor :x , :y , :z
@@ -180,7 +180,7 @@ class CheckerboardSurface
   end
 
   def roughness()
-    250
+    150
   end
 end
 
@@ -251,7 +251,7 @@ class RayTracer
   end
 
   def getPoint(x, y, screenWidth, screenHeight, camera)
-    recenterX =  (x - (screenWidth  * 0.5)) / (screenWidth  * 2.0)
+    recenterX =  (x - (screenWidth  * 0.5)) / (screenHeight  * 2.0)
     recenterY = -(y - (screenHeight * 0.5)) / (screenHeight * 2.0)
     Vector.norm(Vector.plus(camera.forward, Vector.plus(Vector.scale(recenterX, camera.right), Vector.scale(recenterY, camera.up))))
   end
@@ -261,7 +261,7 @@ class RayTracer
       screenWidth.times do |x|
         color = self.traceRay(Ray.new(scene.camera().pos, self.getPoint(x, y, screenWidth, screenHeight, scene.camera())), scene, 0)
         r,g,b = Color.toDrawingColor(color)
-        image.set_pixel(x,y, ImageRuby::Color.from_rgba(r,g,b, 255))
+        image.set_pixel(x, y, r, g, b)
   end end end
 end
 
@@ -310,7 +310,7 @@ end
 
 options = parse_benchmark_options(ARGV)
 width, height = options[:width], options[:height]
-image = ImageRuby::Image.new(width, height, ImageRuby::Color.black)
+image = BitmapImage.new(width, height)
 
 t1 = Time.now
 rayTracer = RayTracer.new()
@@ -319,4 +319,4 @@ rayTracer.render(scene, image, width, height)
 t2 = (Time.now - t1) * 1000
 
 puts "render time_ms=#{t2} width=#{width} height=#{height} output=\"#{options[:output]}\""
-image.save(options[:output], :bmp)
+image.save(options[:output])

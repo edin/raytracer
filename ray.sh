@@ -1,1 +1,2 @@
-./tools/bin/Debug/net5.0/Tools.exe "$@"
+#!/bin/sh
+exec dotnet "$(dirname "$0")/tools/bin/Debug/net10.0/Tools.dll" "$@"

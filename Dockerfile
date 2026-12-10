@@ -1,77 +1,81 @@
-FROM mcr.microsoft.com/dotnet/sdk:5.0-focal
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS dotnet-sdk
+FROM mcr.microsoft.com/dotnet/runtime-deps:8.0-jammy
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG JULIA_VERSION=1.11.6
-ARG JULIA_MINOR=1.11
-ARG ZIG_VERSION=0.15.2
+ARG ZIG_VERSION=0.16.0
+ARG NODE_VERSION=22.16.0
+ARG SCALA_CLI_VERSION=1.8.1
+ARG NIM_VERSION=2.2.4
+ARG CRYSTAL_VERSION=1.16.3-1
+ARG SWIFT_VERSION=6.0.3
+ARG ODIN_VERSION=dev-2026-12
 
-ENV PATH="/root/.cargo/bin:/opt/vlang:/usr/local/bin:${PATH}" \
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+ENV PATH="/opt/node/bin:/opt/julia/bin:/opt/zig:/opt/vlang:/opt/nim/bin:/opt/crystal/bin:/opt/swift/usr/bin:/opt/odin:/usr/share/dotnet:${PATH}" \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
-    DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+    TS_NODE_TRANSPILE_ONLY=true \
+    COURSIER_REPOSITORIES=https://repo.maven.apache.org/maven2 \
+    CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        bash \
-        build-essential \
-        ca-certificates \
-        curl \
-        g++ \
-        gcc \
-        gfortran \
-        ghc \
-        git \
-        gnupg \
-        golang-go \
-        ldc \
-        libevent-dev \
-        libgc-dev \
-        libgmp-dev \
-        libpcre3-dev \
-        libssl-dev \
-        libxml2-dev \
-        libyaml-dev \
-        make \
-        nim \
-        openjdk-11-jdk \
-        php-cli \
-        pkg-config \
-        python3 \
-        ruby-full \
-        scala \
-        tar \
-        unzip \
-        xz-utils \
-        zlib1g-dev && \
+        build-essential ca-certificates cargo curl fp-compiler gfortran ghc git \
+        gnat-12 golang-go ldc libcurl4 libedit2 libevent-dev libgc-dev libgmp-dev \
+        libncurses-dev libpcre3-dev libsqlite3-0 libxml2-dev libyaml-dev \
+        openjdk-11-jdk-headless php-cli php-opcache pkg-config python3 ruby zlib1g-dev && \
+    for command in gnatmake gnatbind gnatlink gnatls; do \
+        ln -s "/usr/bin/${command}-12" "/usr/local/bin/${command}"; \
+    done && \
     rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
-    apt-get install -y --no-install-recommends nodejs && \
-    rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /opt/{node,julia,zig,nim,crystal,swift,odin} && \
+    curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+        | tar -xJ -C /opt/node --strip-components=1 && \
+    npm install -g typescript@5.9.3 ts-node@10.9.2 @types/node@22
 
-RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal && \
-    rustup default stable
+RUN curl -fsSL "https://julialang-s3.julialang.org/bin/linux/x64/${JULIA_VERSION%.*}/julia-${JULIA_VERSION}-linux-x86_64.tar.gz" \
+        | tar -xz -C /opt/julia --strip-components=1 && \
+    curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" \
+        | tar -xJ -C /opt/zig --strip-components=1 && \
+    curl -fsSL "https://nim-lang.org/download/nim-${NIM_VERSION}-linux_x64.tar.xz" \
+        | tar -xJ -C /opt/nim --strip-components=1
 
-RUN npm install -g typescript ts-node @types/node
+RUN curl -fsSL "https://github.com/VirtusLab/scala-cli/releases/download/v${SCALA_CLI_VERSION}/scala-cli-x86_64-pc-linux.gz" \
+        | gzip -dc > /opt/scala-cli && chmod +x /opt/scala-cli && \
+    printf '%s\n' '#!/bin/sh' 'exec /opt/scala-cli --server=false --jvm system "$@"' > /usr/local/bin/scala && \
+    chmod +x /usr/local/bin/scala && \
+    curl -fsSL "https://github.com/crystal-lang/crystal/releases/download/${CRYSTAL_VERSION%-*}/crystal-${CRYSTAL_VERSION}-linux-x86_64-bundled.tar.gz" \
+        | tar -xz -C /opt/crystal --strip-components=1 && \
+    git clone --depth 1 https://github.com/vlang/v /opt/vlang && make -C /opt/vlang
 
-RUN curl -fsSL "https://julialang-s3.julialang.org/bin/linux/x64/${JULIA_MINOR}/julia-${JULIA_VERSION}-linux-x86_64.tar.gz" \
-        | tar -xz -C /opt && \
-    ln -s "/opt/julia-${JULIA_VERSION}/bin/julia" /usr/local/bin/julia
+RUN curl -fsSL "https://download.swift.org/swift-${SWIFT_VERSION}-release/ubuntu2204/swift-${SWIFT_VERSION}-RELEASE/swift-${SWIFT_VERSION}-RELEASE-ubuntu22.04.tar.gz" \
+        | tar -xz -C /opt/swift --strip-components=1 && \
+    curl -fsSL "https://github.com/odin-lang/Odin/releases/download/${ODIN_VERSION}/odin-linux-amd64-${ODIN_VERSION}.tar.gz" \
+        | tar -xz -C /opt/odin --strip-components=1
 
-RUN curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" \
-        | tar -xJ -C /opt && \
-    ln -s "/opt/zig-x86_64-linux-${ZIG_VERSION}/zig" /usr/local/bin/zig
+ARG JRUBY_VERSION=9.4.16.1
+ARG KOTLIN_VERSION=2.2.21
+ENV PATH="/opt/kotlin-native/bin:${PATH}"
 
-RUN git clone --depth 1 https://github.com/vlang/v /opt/vlang && \
-    make -C /opt/vlang && \
-    ln -s /opt/vlang/v /usr/local/bin/v
-
-RUN curl -fsSL https://crystal-lang.org/install.sh | bash
+RUN mkdir -p /opt/kotlin-native && \
+    curl -fsSL "https://repo.maven.apache.org/maven2/org/jruby/jruby-complete/${JRUBY_VERSION}/jruby-complete-${JRUBY_VERSION}.jar" \
+        -o /opt/jruby-complete.jar && \
+    printf '%s\n' '#!/bin/sh' 'exec java -jar /opt/jruby-complete.jar "$@"' > /usr/local/bin/jruby && \
+    chmod +x /usr/local/bin/jruby && \
+    curl -fsSL "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-native-prebuilt/${KOTLIN_VERSION}/kotlin-native-prebuilt-${KOTLIN_VERSION}-linux-x86_64.tar.gz" \
+        | tar -xz -C /opt/kotlin-native --strip-components=1
 
 WORKDIR /src
+COPY --from=dotnet-sdk /usr/share/dotnet /usr/share/dotnet
 COPY . .
 
-RUN dotnet build tools/Tools.csproj && \
-    if [ -f crystal/shard.yml ]; then cd crystal && shards install --ignore-crystal-version; fi
+# The Crystal bundle retains its release directory under /opt/crystal.
+ENV PATH="/opt/crystal/crystal-${CRYSTAL_VERSION}/bin:${PATH}"
 
-ENTRYPOINT ["dotnet", "run", "--no-build", "--project", "tools/Tools.csproj", "--"]
-CMD ["time-all", "--width", "500", "--height", "500", "--iterations", "2", "--format", "text", "--timeout", "120", "--skip", "swift"]
+RUN dotnet build tools/Tools.csproj && \
+    kotlinc-native kotlin-native/RayTracer.kt -opt -o /tmp/kotlin-raytracer && rm /tmp/kotlin-raytracer.kexe
+
+ENTRYPOINT ["sh", "ray.sh"]
+CMD ["time-all"]

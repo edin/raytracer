@@ -263,7 +263,7 @@ internal class Camera
 
     public Vector GetPoint(int x, int y, int w, int h)
     {
-        var recenterX = (x - (w / 2.0)) / 2.0 / w;
+        var recenterX = (x - (w / 2.0)) / 2.0 / h;
         var recenterY = -(y - (h / 2.0)) / 2.0 / h;
         return (this.Forward + (recenterX * this.Right) + (recenterY * this.Up)).Norm();
     }
@@ -420,7 +420,7 @@ internal class CheckerboardSurface : ISurface
             Diffuse = color,
             Specular = Color.White,
             Reflect = reflect,
-            Roughness = 250
+            Roughness = 150
         };
     }
 }

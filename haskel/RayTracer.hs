@@ -221,8 +221,8 @@ surfaceProps :: Surface -> Vec -> SurfaceProps
 surfaceProps Shiny _ = SurfaceProps white grey 0.7 250.0
 surfaceProps Checkerboard (Vec x _ z) =
   if odd (floor z + floor x)
-    then SurfaceProps white white 0.1 250.0
-    else SurfaceProps black white 0.7 250.0
+    then SurfaceProps white white 0.1 150.0
+    else SurfaceProps black white 0.7 150.0
 
 mkCamera :: Vec -> Vec -> Camera
 mkCamera pos lookAt =
@@ -237,7 +237,7 @@ getPoint :: Camera -> Int -> Int -> Int -> Int -> Vec
 getPoint cam x y width height =
   norm (cameraForward cam `vecAdd` vecScale recenterX (cameraRight cam) `vecAdd` vecScale recenterY (cameraUp cam))
   where
-    recenterX = (fromIntegral x - fromIntegral width / 2.0) / 2.0 / fromIntegral width
+    recenterX = (fromIntegral x - fromIntegral width / 2.0) / 2.0 / fromIntegral height
     recenterY = -(fromIntegral y - fromIntegral height / 2.0) / 2.0 / fromIntegral height
 
 dot :: Vec -> Vec -> Double

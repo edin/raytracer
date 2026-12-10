@@ -144,7 +144,7 @@ namespace Tools.Commands
             }
         }
 
-        private static Platform SelectPlatform(Command command)
+        internal static Platform SelectPlatform(Command command)
         {
             var currentPlatform = CurrentPlatformName();
             var platforms = command.Platforms ?? new List<Platform>();
@@ -189,7 +189,7 @@ namespace Tools.Commands
             return "Unknown";
         }
 
-        private ProcessResult Build(Build command, int timeoutMs)
+        internal static ProcessResult Build(Build command, int timeoutMs)
         {
             if (command != null && !string.IsNullOrWhiteSpace(command.Process))
             {
@@ -218,7 +218,8 @@ namespace Tools.Commands
 
             for (var i = 0; i < iterations; i++)
             {
-                var run = RunOnce(command, width, height, output, i, timeoutMs);
+                var outputFile = string.IsNullOrWhiteSpace(output) ? "" : AddRunNumber(output, i);
+                var run = RunOnce(command, width, height, outputFile, timeoutMs);
                 runs.Add(run);
                 if (run.TimedOut)
                 {
@@ -234,9 +235,8 @@ namespace Tools.Commands
             return ProjectBenchmarkResult.Ok(project, BenchmarkResult.Create(project, width, height, runs), runs);
         }
 
-        private RunResult RunOnce(Run command, int width, int height, string output, int index, int timeoutMs)
+        internal static RunResult RunOnce(Run command, int width, int height, string outputFile, int timeoutMs)
         {
-            var outputFile = string.IsNullOrWhiteSpace(output) ? "" : AddRunNumber(output, index);
             var arguments = JoinArguments(command.Arguments, BuildBenchmarkArguments(width, height, outputFile));
             var startInfo = new ProcessStartInfo(command.Process, arguments)
             {
@@ -246,7 +246,7 @@ namespace Tools.Commands
             };
             ApplyBenchmarkEnvironment(startInfo, command.Process, command.Arguments);
 
-            var result = RunProcess(startInfo, timeoutMs);
+            var result = RunProcess(startInfo, timeoutMs, measureMemory: true);
             return new RunResult
             {
                 ElapsedMs = result.ElapsedMs,
@@ -258,10 +258,14 @@ namespace Tools.Commands
             };
         }
 
-        private static ProcessResult RunProcess(ProcessStartInfo startInfo, int timeoutMs)
+        private static ProcessResult RunProcess(ProcessStartInfo startInfo, int timeoutMs, bool measureMemory = false)
         {
             var watch = Stopwatch.StartNew();
-            var process = Process.Start(startInfo);
+            using var process = Process.Start(startInfo);
+            var useJobAccounting = measureMemory && RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+            using var job = useJobAccounting ? WindowsBenchmarkJob.Attach(process) : null;
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
             long peakWorkingSet = 0;
 
             while (!process.WaitForExit(100))
@@ -287,28 +291,29 @@ namespace Tools.Commands
                     return new ProcessResult
                     {
                         ElapsedMs = watch.ElapsedMilliseconds,
-                        PeakMemoryBytes = peakWorkingSet,
+                        PeakMemoryBytes = useJobAccounting ? job?.PeakCommittedBytes() ?? 0 : peakWorkingSet,
                         ExitCode = -1,
-                        Stdout = process.StandardOutput.ReadToEnd().Trim(),
-                        Stderr = process.StandardError.ReadToEnd().Trim(),
+                        Stdout = stdout.GetAwaiter().GetResult().Trim(),
+                        Stderr = stderr.GetAwaiter().GetResult().Trim(),
                         TimedOut = true
                     };
                 }
 
-                process.Refresh();
-                peakWorkingSet = Math.Max(peakWorkingSet, TryGetPeakWorkingSet(process));
+                if (!useJobAccounting)
+                    peakWorkingSet = Math.Max(peakWorkingSet, TryGetPeakWorkingSet(process));
             }
 
             watch.Stop();
-            peakWorkingSet = Math.Max(peakWorkingSet, TryGetPeakWorkingSet(process));
+            if (!useJobAccounting)
+                peakWorkingSet = Math.Max(peakWorkingSet, TryGetPeakWorkingSet(process));
 
             return new ProcessResult
             {
                 ElapsedMs = watch.ElapsedMilliseconds,
-                PeakMemoryBytes = peakWorkingSet,
+                PeakMemoryBytes = useJobAccounting ? job?.PeakCommittedBytes() ?? 0 : peakWorkingSet,
                 ExitCode = process.ExitCode,
-                Stdout = process.StandardOutput.ReadToEnd().Trim(),
-                Stderr = process.StandardError.ReadToEnd().Trim(),
+                Stdout = stdout.GetAwaiter().GetResult().Trim(),
+                Stderr = stderr.GetAwaiter().GetResult().Trim(),
                 TimedOut = false
             };
         }
@@ -553,7 +558,7 @@ namespace Tools.Commands
                 : Path.Combine(directory, numberedName);
         }
 
-        private class RunResult
+        internal class RunResult
         {
             public long ElapsedMs { get; set; }
             public long PeakMemoryBytes { get; set; }
@@ -563,7 +568,7 @@ namespace Tools.Commands
             public bool TimedOut { get; set; }
         }
 
-        private class ProcessResult
+        internal class ProcessResult
         {
             public long ElapsedMs { get; set; }
             public long PeakMemoryBytes { get; set; }

@@ -109,7 +109,7 @@ fn new_camera(pos Vector, look_at Vector) Camera {
 }
 
 fn (camera Camera) get_point(x int, y int, width int, height int) Vector {
-	recenter_x := (f64(x) - f64(width) / 2.0) / 2.0 / f64(width)
+	recenter_x := (f64(x) - f64(width) / 2.0) / 2.0 / f64(height)
 	recenter_y := -(f64(y) - f64(height) / 2.0) / 2.0 / f64(height)
 	return camera.forward.add(camera.right.scale(recenter_x)).add(camera.up.scale(recenter_y)).norm()
 }
@@ -262,7 +262,7 @@ fn surface_properties(surface Surface, pos Vector) SurfaceProperties {
 				diffuse:   if condition { white } else { black }
 				specular:  white
 				reflect:   if condition { 0.1 } else { 0.7 }
-				roughness: 250.0
+				roughness: 150.0
 			}
 		}
 	}

@@ -342,15 +342,15 @@ contains
         integer val, surface
 
         if (surface .eq. SHINY_SURFACE) then
-            properties = TSurfaceProperties(0.7, 250, white, grey)
+            properties = TSurfaceProperties(0.7d0, 250, white, grey)
         else
             val = (floor(pos%z) + floor(pos%x))
 
             if (mod(val,2) /= 0) then
-                properties%reflect   = 0.1
+                properties%reflect   = 0.1d0
                 properties%diffuse   = white
             else
-                properties%reflect   = 0.7
+                properties%reflect   = 0.7d0
                 properties%diffuse   = black
             end if
             properties%specular  = white
@@ -448,13 +448,13 @@ contains
         type(TVector) :: vx, vy, value
         real(8)       :: recenterX, recenterY
 
-        recenterX =  (x - (screenWidth  / 2.0)) / 2.0 / screenWidth
-        recenterY = -(y - (screenHeight / 2.0)) / 2.0 / screenHeight
+        recenterX =  (x - (screenWidth  / 2.0d0)) / 2.0d0 / screenHeight
+        recenterY = -(y - (screenHeight / 2.0d0)) / 2.0d0 / screenHeight
 
         vx = camera%right * recenterX
         vy = camera%up * recenterY
 
-        value = VectorNorm(camera%forward + vx + vy)
+        value = VectorNorm(vx + vy + camera%forward)
     end function
 
     subroutine RenderScene(scene, bitmapData, stride, w, h)
@@ -574,10 +574,10 @@ program RayTracerProgram
     scene%things(2) = CreateSphere(TVector( 0.0, 1.0, -0.25), 1.0d+0, SHINY_SURFACE)
     scene%things(3) = CreateSphere(TVector(-1.0, 0.5,  1.5 ), 0.5d+0, SHINY_SURFACE)
 
-    scene%lights(1) = TLight(TVector(-2.0, 2.5, 0.0), TColor(0.49, 0.07, 0.07))
-    scene%lights(2) = TLight(TVector(1.5, 2.5, 1.5),  TColor(0.07, 0.07, 0.49))
-    scene%lights(3) = TLight(TVector(1.5, 2.5, -1.5), TColor(0.07, 0.49, 0.071))
-    scene%lights(4) = TLight(TVector(0.0, 3.5, 0.0),  TColor(0.21, 0.21, 0.35))
+    scene%lights(1) = TLight(TVector(-2.0, 2.5, 0.0), TColor(0.49d0, 0.07d0, 0.07d0))
+    scene%lights(2) = TLight(TVector(1.5, 2.5, 1.5),  TColor(0.07d0, 0.07d0, 0.49d0))
+    scene%lights(3) = TLight(TVector(1.5, 2.5, -1.5), TColor(0.07d0, 0.49d0, 0.071d0))
+    scene%lights(4) = TLight(TVector(0.0, 3.5, 0.0),  TColor(0.21d0, 0.21d0, 0.35d0))
 
     scene%camera    = CreateCamera(TVector(3.0, 2.0, 4.0), TVector(-1.0, 0.5, 0.0))
 

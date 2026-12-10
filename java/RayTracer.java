@@ -1,10 +1,10 @@
-import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.TimeUnit;
 
 public class RayTracer {
     public static void main(String[] args) throws IOException {
@@ -92,13 +92,6 @@ class Vector {
     }
 }
 
-class RGBColor {
-    public byte b;
-    public byte g;
-    public byte r;
-    public byte a;
-}
-
 class Color {
     public double r;
     public double g;
@@ -128,24 +121,6 @@ class Color {
     static Color background = Color.black;
     static Color defaultColor = Color.black;
 
-    public RGBColor toDrawingColor() {
-        var result = new RGBColor();
-        result.r = legalize(this.r);
-        result.g = legalize(this.g);
-        result.b = legalize(this.b);
-        result.a = -1;
-        return result;
-    }
-
-    private static byte legalize(double c) {
-        int x = (int) (c * 255);
-        if (x < 0) {
-            x = 0;
-        } else if (x > 255) {
-            x = 255;
-        }
-        return (byte) x;
-    }
 }
 
 class Camera {
@@ -163,7 +138,7 @@ class Camera {
     }
 
     public Vector getPoint(int x, int y, int screenWidth, int screenHeight) {
-        double recenterX = (x - (screenWidth / 2.0)) / 2.0 / screenWidth;
+        double recenterX = (x - (screenWidth / 2.0)) / 2.0 / screenHeight;
         double recenterY = -(y - (screenHeight / 2.0)) / 2.0 / screenHeight;
         return forward.plus(right.times(recenterX)).plus(up.times(recenterY)).norm();
     }
@@ -444,94 +419,22 @@ class RayTracerEngine {
                 Vector point = scene.camera.getPoint(x, y, w, h);
                 Ray ray = new Ray(scene.camera.pos, point);
                 Color color = this.traceRay(ray, scene, 0);
-                img.setColor(x, y, color.toDrawingColor());
+                img.setColor(x, y, color);
             }
         }
-    }
-}
-
-class BITMAPINFOHEADER {
-    public int biSize;
-    public int biWidth;
-    public int biHeight;
-    public short biPlanes;
-    public short biBitCount;
-    public int biCompression;
-    public int biSizeImage;
-    public int biXPelsPerMeter;
-    public int biYPelsPerMeter;
-    public int biClrUsed;
-    public int biClrImportant;
-
-    public byte[] getBytes() {
-        return Encoding.Join(Encoding.DWORD(this.biSize), Encoding.LONG(this.biWidth), Encoding.LONG(this.biHeight),
-                Encoding.WORD(this.biPlanes), Encoding.WORD(this.biBitCount), Encoding.DWORD(this.biCompression),
-                Encoding.DWORD(this.biSizeImage), Encoding.LONG(this.biXPelsPerMeter),
-                Encoding.LONG(this.biYPelsPerMeter), Encoding.DWORD(this.biClrUsed),
-                Encoding.DWORD(this.biClrImportant));
-    }
-}
-
-class BITMAPFILEHEADER {
-    public short bfType;
-    public int bfSize;
-    public int bfReserved;
-    public int bfOffBits;
-
-    public byte[] getBytes() {
-        return Encoding.Join(Encoding.WORD(this.bfType), Encoding.DWORD(this.bfSize), Encoding.DWORD(this.bfReserved),
-                Encoding.DWORD(this.bfOffBits));
-    }
-}
-
-class Encoding {
-    static byte[] DWORD(int n) {
-        // Unsigned 32 bit integer
-        byte b0 = (byte) ((n >> 0) & 0x000000FF);
-        byte b1 = (byte) ((n >> 8) & 0x000000FF);
-        byte b2 = (byte) ((n >> 16) & 0x000000FF);
-        byte b3 = (byte) ((n >> 24) & 0x000000FF);
-        return new byte[] { b0, b1, b2, b3 };
-    }
-
-    static byte[] LONG(int n) {
-        // Signed 32 bit integer (since we use zeros this will work i hope)
-        return Encoding.DWORD(n);
-    }
-
-    static byte[] WORD(int n) {
-        // Unsigned 16 bit integer
-        byte b0 = (byte) (n & 0x000000FF);
-        byte b1 = (byte) ((n >> 8) & 0x000000FF);
-        return new byte[] { b0, b1 };
-    }
-
-    static byte[] Join(byte[]... elements) {
-        int size = 0;
-        for (var e : elements) {
-            size += e.length;
-        }
-        var result = new byte[size];
-        int pos = 0;
-        for (var e : elements) {
-            for (byte b : e) {
-                result[pos] = b;
-                pos++;
-            }
-        }
-        return result;
     }
 }
 
 class Image {
+    private static final int HEADER_SIZE = 54;
     private final int width;
     private final int height;
-    private RGBColor[] data;
+    private final byte[] pixels;
 
     public Image(int width, int height) {
         this.width = width;
         this.height = height;
-        this.data = new RGBColor[width * height];
+        this.pixels = new byte[Math.multiplyExact(Math.multiplyExact(width, height), 4)];
     }
 
     public int getWidth() {
@@ -542,47 +445,43 @@ class Image {
         return height;
     }
 
-    public void setColor(int x, int y, RGBColor color) {
-        this.data[y * width + x] = color;
+    public void setColor(int x, int y, Color color) {
+        int offset = (y * width + x) * 4;
+        pixels[offset] = legalize(color.b);
+        pixels[offset + 1] = legalize(color.g);
+        pixels[offset + 2] = legalize(color.r);
+        pixels[offset + 3] = (byte) 255;
     }
 
-    public void save(String fileName) {
-        var infoHeaderSize = 40;
-        var fileHeaderSize = 14;
-        var offBits = infoHeaderSize + fileHeaderSize;
+    private static byte legalize(double c) {
+        int x = (int) (c * 255);
+        if (x < 0) {
+            x = 0;
+        } else if (x > 255) {
+            x = 255;
+        }
+        return (byte) x;
+    }
 
-        var infoHeader = new BITMAPINFOHEADER();
-        infoHeader.biSize = infoHeaderSize;
-        infoHeader.biBitCount = 32;
-        infoHeader.biClrImportant = 0;
-        infoHeader.biClrUsed = 0;
-        infoHeader.biCompression = 0;
-        infoHeader.biHeight = -height;
-        infoHeader.biWidth = width;
-        infoHeader.biPlanes = 1;
-        infoHeader.biSizeImage = (width * height * 4);
+    public void save(String fileName) throws IOException {
+        var header = ByteBuffer.allocate(HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+        header.put((byte) 'B').put((byte) 'M');
+        header.putInt(Math.addExact(HEADER_SIZE, pixels.length));
+        header.putInt(0); // Reserved
+        header.putInt(HEADER_SIZE); // Pixel data offset
 
-        var fileHeader = new BITMAPFILEHEADER();
-        fileHeader.bfType = 'B' + ('M' << 8);
-        fileHeader.bfOffBits = offBits;
-        fileHeader.bfSize = (offBits + infoHeader.biSizeImage);
+        header.putInt(40); // BITMAPINFOHEADER size
+        header.putInt(width);
+        header.putInt(-height); // Top-down rows
+        header.putShort((short) 1); // Planes
+        header.putShort((short) 32); // Bits per pixel
+        header.putInt(0); // Uncompressed
+        header.putInt(pixels.length);
+        // The remaining resolution and palette fields are zero-initialized.
 
-        try {
-            var os = new FileOutputStream(fileName);
-            var headerBytes = fileHeader.getBytes();
-            var infoBytes = infoHeader.getBytes();
-
-            os.write(headerBytes);
-            os.write(infoBytes);
-
-            for (RGBColor color : this.data) {
-                os.write(color.b);
-                os.write(color.g);
-                os.write(color.r);
-                os.write(color.a);
-            }
-            os.close();
-        } catch (IOException ex) {
+        try (var output = new FileOutputStream(fileName)) {
+            output.write(header.array());
+            output.write(pixels);
         }
     }
 }

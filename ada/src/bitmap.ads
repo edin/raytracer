@@ -9,16 +9,21 @@
 
 -- local packages
 
-with Colors; use Colors;
-
-with RayTracing_Constants; use RayTracing_Constants;
+with Interfaces;
 
 -- @summary specifies a Bitmap of Color_With_Transparency_Type,
 -- along with a procedure to save the Bitmap to a BMP file
 package Bitmap is
 
+   subtype Int32 is Interfaces.Integer_32;
+   subtype UInt16 is Interfaces.Unsigned_16;
+
+   type Pixel is record
+      Blue, Green, Red, Alpha : Interfaces.Unsigned_8;
+   end record;
+
    type Bitmap_Data
-   is array ( Positive range <> ) of Color_With_Transparency_Type with Pack;
+   is array ( Positive range <> ) of Pixel with Pack;
    -- the range can be any Positive range; we never assume start or end values
 
    procedure Save_RGB_Bitmap

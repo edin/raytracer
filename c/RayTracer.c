@@ -109,7 +109,8 @@ typedef struct Scene {
 
 typedef struct SurfaceProperties {
     Color diffuse, specular;
-    double reflect, roughness;
+    double reflect;
+    unsigned int roughness;
 } SurfaceProperties;
 
 static Color white  = { 1.0, 1.0, 1.0 };
@@ -216,10 +217,9 @@ Color ColorAdd(Color *v1, Color *v2) {
 
 UInt8 Legalize(double c)
 {
-    UInt8 x = (UInt8)(c * 255);
-    if (x < 0)   return 0;
-    if (x > 255) return 255;
-    return x;
+    if (c <= 0.0) return 0;
+    if (c >= 1.0) return 255;
+    return (UInt8)(c * 255.0);
 }
 
 RgbColor ToDrawingColor(Color *c)
@@ -354,7 +354,7 @@ void GetSurfaceProperties(SurfaceType surface, Vector *pos, SurfaceProperties *p
             properties->diffuse   = white;
             properties->specular  = grey;
             properties->reflect   = 0.7;
-            properties->roughness = 250.0;
+            properties->roughness = 250;
         } break;
         case CHECKERBOARD_SURFACE: {
             int val = (int)(floor(pos->z) + floor(pos->x));
@@ -366,7 +366,7 @@ void GetSurfaceProperties(SurfaceType surface, Vector *pos, SurfaceProperties *p
                 properties->diffuse   = black;
             }
             properties->specular  = white;
-            properties->roughness = 150.0;
+            properties->roughness = 150;
         } break;
     }
 }
@@ -438,6 +438,19 @@ Color GetReflectionColor(Thing* thing, Vector *pos, Vector *normal, Vector *rd, 
     return ScaleColor(&color, properties.reflect);
 }
 
+static double PowerInt(double base, unsigned int exponent)
+{
+    double result = 1.0;
+    while (exponent != 0)
+    {
+        if ((exponent & 1u) != 0)
+            result *= base;
+        exponent >>= 1;
+        base *= base;
+    }
+    return result;
+}
+
 Color GetNaturalColor(Thing* thing, Vector *pos, Vector *norm, Vector *rd, Scene *scene)
 {
     Color resultColor = black;
@@ -464,7 +477,7 @@ Color GetNaturalColor(Thing* thing, Vector *pos, Vector *norm, Vector *rd, Scene
             double specular = VectorDot(&livec, &rdNorm);
 
             Color lcolor = (illum > 0) ?    ScaleColor(&light->color, illum) : defaultColor;
-            Color scolor = (specular > 0) ? ScaleColor(&light->color, pow(specular, sp.roughness)) : defaultColor;
+            Color scolor = (specular > 0) ? ScaleColor(&light->color, PowerInt(specular, sp.roughness)) : defaultColor;
 
             ColorMultiplySelf(&lcolor, &sp.diffuse);
             ColorMultiplySelf(&scolor, &sp.specular);
@@ -501,7 +514,7 @@ Color Shade(Intersection  *isect, Scene *scene, int depth)
 
 Vector GetPoint(int x, int y, Camera *camera, int screenWidth, int screenHeight)
 {
-    double recenterX = (x - (screenWidth / 2.0)) / 2.0 / screenWidth;
+    double recenterX = (x - (screenWidth / 2.0)) / 2.0 / screenHeight;
     double recenterY = -(y - (screenHeight / 2.0)) / 2.0 / screenHeight;
 
     Vector vx = VectorScale(&camera->right, recenterX);
@@ -523,7 +536,7 @@ void RenderScene(Scene *scene, UInt8* bitmapData, int stride, int w, int h)
         RgbColor* pColor = (RgbColor*)(&bitmapData[y * stride]);
         for (int x = 0; x < w; ++x)
         {
-            ray.dir = GetPoint(x, y, &scene->camera, h, w);
+            ray.dir = GetPoint(x, y, &scene->camera, w, h);
             Color color = TraceRay(&ray, scene, 0);
             *pColor = ToDrawingColor(&color);
            ++pColor;

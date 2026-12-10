@@ -1,4 +1,33 @@
-require "stumpy_png"
+class BitmapImage
+  def initialize(@width : Int32, @height : Int32)
+    @pixels = Bytes.new(@width * @height * 4)
+  end
+
+  def set_pixel(x, y, r, g, b)
+    offset = (y * @width + x) * 4
+    @pixels[offset] = b.to_u8
+    @pixels[offset + 1] = g.to_u8
+    @pixels[offset + 2] = r.to_u8
+    @pixels[offset + 3] = 255_u8
+  end
+
+  def save(path)
+    size = @pixels.size
+    File.open(path, "wb") do |file|
+      file << "BM"
+      order = IO::ByteFormat::LittleEndian
+      {54 + size, 0, 54, 40, @width, -@height}.each do |value|
+        file.write_bytes(value.to_i32, order)
+      end
+      file.write_bytes(1_u16, order)
+      file.write_bytes(32_u16, order)
+      {0, size, 0, 0, 0, 0}.each do |value|
+        file.write_bytes(value.to_i32, order)
+      end
+      file.write(@pixels)
+    end
+  end
+end
 
 struct Vector
   getter x, y, z
@@ -126,7 +155,7 @@ class CheckerboardSurface < Surface
 
   def specular(pos) Color_white end
 
-  def roughness; 250 end
+  def roughness; 150 end
 end
 
 Surface_shiny        = ShinySurface.new
@@ -196,8 +225,8 @@ class RayTracer
   end
 
   def getPoint(x : Int32, y : Int32, screenWidth : Int32, screenHeight : Int32, camera)
-    recenterX =  (x - (screenWidth  >> 1)) / (screenWidth  << 1)
-    recenterY = -(y - (screenHeight >> 1)) / (screenHeight << 1)
+    recenterX = (x - screenWidth / 2.0) / 2.0 / screenHeight
+    recenterY = -(y - screenHeight / 2.0) / 2.0 / screenHeight
     Vector.norm(Vector.plus(camera.forward, Vector.plus(Vector.scale(recenterX, camera.right), Vector.scale(recenterY, camera.up))))
   end
 
@@ -206,7 +235,7 @@ class RayTracer
       screenWidth.times do |x|
         color = self.traceRay(Ray.new(scene.camera.pos, self.getPoint(x, y, screenWidth, screenHeight, scene.camera)), scene, 0)
         r, g, b = Color.toDrawingColor(color)
-        image.set(x, y, StumpyCore::RGBA.from_rgb(r, g, b))
+        image.set_pixel(x, y, r, g, b)
   end end end
 end
 
@@ -232,7 +261,7 @@ end
 def parse_benchmark_options(args)
   width = 500
   height = 500
-  output = "crystal-raytracer.png"
+  output = "crystal-raytracer.bmp"
   i = 0
 
   while i < args.size
@@ -257,7 +286,7 @@ def parse_benchmark_options(args)
 end
 
 width, height, output = parse_benchmark_options(ARGV)
-image = StumpyCore::Canvas.new(width, height)
+image = BitmapImage.new(width, height)
 
 t1 = Time.measure do
 rayTracer = RayTracer.new
@@ -268,4 +297,4 @@ t2 = t1.total_milliseconds
 
 puts "render time_ms=#{t2} width=#{width} height=#{height} output=\"#{output}\""
 
-StumpyPNG.write(image, output) 
+image.save(output)

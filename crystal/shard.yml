@@ -1,8 +1,0 @@
-name: shards
-version: 1.2.3
-crystal: '>= 0.34.0'
-
-dependencies:
-  stumpy_png:
-    github: stumpycr/stumpy_png
-    version: "~> 5.0.1"

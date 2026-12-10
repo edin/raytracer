@@ -439,7 +439,7 @@ pub fn GetPoint(camera: Camera, x: i32, y: i32, screenWidth: i32, screenHeight: 
     const wf = @as(f64, @floatFromInt(screenWidth));
     const hf = @as(f64, @floatFromInt(screenHeight));
 
-    const recenterX = (xf - (wf / 2.0)) / 2.0 / wf;
+    const recenterX = (xf - (wf / 2.0)) / 2.0 / hf;
     const recenterY = -(yf - (hf / 2.0)) / 2.0 / hf;
 
     const vx = camera.right.scale(recenterX);

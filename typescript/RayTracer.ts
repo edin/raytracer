@@ -1,3 +1,5 @@
+export {};
+
 const fs = require("fs");
 const { performance } = require('perf_hooks');
 
@@ -83,7 +85,7 @@ class Camera {
     }
 
     public getPoint(x: number, y:number, screenWidth: number, screenHeight: number): Vector {
-        let rx =  (x - screenWidth / 2.0) / 2.0 / screenWidth;
+        let rx =  (x - screenWidth / 2.0) / 2.0 / screenHeight;
         let ry = -(y - screenHeight / 2.0) / 2.0 / screenHeight;
         return this.right.times(rx).plus(this.up.times(ry)).plus(this.forward).norm();
     };    

@@ -78,8 +78,8 @@ class Camera {
             lookAt.y - pos.y,
             lookAt.z - pos.z
         ).normInPlace();
-        this.right = crossProduct(this.forward, down).normInPlace();
-        this.up = crossProduct(this.forward, this.right).normInPlace();
+        this.right = crossProduct(this.forward, down).normInPlace().scaleInPlace(1.5);
+        this.up = crossProduct(this.forward, this.right).normInPlace().scaleInPlace(1.5);
     }
 }
 
@@ -140,7 +140,7 @@ class Sphere {
             const disc = this.radius2 - (dotProduct(eo, eo) - v * v);
             if (disc >= 0) {
                 const dist = v - Math.sqrt(disc);
-                return new Intersection(this, ray, dist);
+                return dist === 0 ? null : new Intersection(this, ray, dist);
             }
         }
         return null;
@@ -211,16 +211,14 @@ function renderScene(scene, image, maxDepth) {
     const camera = scene.camera;
     const h = image.height;
     const w = image.width;
-    const ryIncrement = 0.75 / h;
-    const rxIncrement = 0.75 / w;
     for (let y = 0; y < h; y++) {
+        const ry = -(y - h / 2) / 2 / h;
         for (let x = 0; x < w; x++) {
-            const ry = -0.375 + y * ryIncrement;
-            const rx = -0.375 + x * rxIncrement;
+            const rx = (x - w / 2) / 2 / h;
             const pt = new Vector(
-                camera.forward.x + camera.right.x * rx + camera.up.x * ry,
-                camera.forward.y + camera.right.y * rx + camera.up.y * ry,
-                camera.forward.z + camera.right.z * rx + camera.up.z * ry
+                camera.right.x * rx + camera.up.x * ry + camera.forward.x,
+                camera.right.y * rx + camera.up.y * ry + camera.forward.y,
+                camera.right.z * rx + camera.up.z * ry + camera.forward.z
             ).normInPlace();
 
             const ray = new Ray(camera.pos, pt);
@@ -337,7 +335,7 @@ class BitmapImage {
         // BITMAPINFOHEADER
         buffer.writeUInt32LE(40, 14); // header size
         buffer.writeUInt32LE(width, 18);
-        buffer.writeUInt32LE(height, 22);
+        buffer.writeInt32LE(-height, 22); // rows are written top-down
         buffer.writeUInt16LE(1, 26); // planes
         buffer.writeUInt16LE(32, 28); // bit count
         buffer.writeUInt32LE(0, 30); // compression

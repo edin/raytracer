@@ -13,6 +13,7 @@ namespace Tools
 
             var application = new ConsoleApplication(args);
             application.AddCommand(new DiffCommand());
+            application.AddCommand(new CheckCommand());
             application.AddCommand(new TimeCommand());
             application.Run();
         }

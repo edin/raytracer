@@ -138,7 +138,7 @@ struct Camera {
         let yf = Double(y)
         let wf = Double(width)
         let hf = Double(height)
-        let recenterX = (xf - (wf / 2.0)) / 2.0 / wf
+        let recenterX = (xf - (wf / 2.0)) / 2.0 / hf
         let recenterY = -(yf - (hf / 2.0)) / 2.0 / hf
         return (self.forward + (recenterX * self.right) + (recenterY * self.up)).norm()
     }
@@ -247,7 +247,7 @@ class CheckerboardSurface: Surface {
             diffuse: condition ? white : black,
             specular: white,
             reflect: condition ? 0.1 : 0.7,
-            roughness: 250.0
+            roughness: 150.0
         )
     }
 }

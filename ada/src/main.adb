@@ -10,114 +10,63 @@
 
 with Ada.Text_IO; use Ada.Text_IO; -- I/O
 with Ada.Real_Time;                -- timing
+with Ada.Command_Line; use Ada.Command_Line;
+with Ada.Strings; use Ada.Strings;
+with Ada.Strings.Fixed; use Ada.Strings.Fixed;
 
 -- local packages
 
 with Bitmap;
-with Cameras;
-with Colors;
-with Lights;
-with Objects;
 with RayTracer;
-with Vectors;
 
-with RayTracing_Constants; use RayTracing_Constants;
+with Interfaces;
 
 -- @summary
--- creates, draws, and saves a 500px x 500px image of two shiny balls
+-- creates, draws, and saves an image of two shiny balls
 -- on a checkerboard
 procedure Main is
 
-   Start, Stop: Ada.Real_Time.Time;     -- clock times at start, stop of render
-   Difference: Ada.Real_Time.Time_Span; -- difference between Start and Stop
+   use type Ada.Real_Time.Time;
+   use type Interfaces.Integer_32;
+   subtype Int32 is Bitmap.Int32;
 
-   Width:  Int32 := 500; -- image width
-   Height: Int32 := 500; -- image height
+   Start, Stop : Ada.Real_Time.Time;
+
+   function Option(Name, Default: String) return String is
+      I: Positive := 1;
+   begin
+      while I < Argument_Count loop
+         if Argument(I) = Name then
+            return Argument(I + 1);
+         end if;
+         I := I + 2;
+      end loop;
+      return Default;
+   end Option;
+
+   subtype Dimension is Int32 range 1 .. Int32'Last;
+   Width:  constant Dimension := Dimension'Value(Option("--width", "500"));
+   Height: constant Dimension := Dimension'Value(Option("--height", "500"));
+   Output: constant String := Option("--output", "ada-raytracer.bmp");
 
    Bmp: Bitmap.Bitmap_Data( 1 .. Integer( Width * Height ) ); -- bitmap to save
 
-   function "-"(First, Second: Ada.Real_Time.Time)
-                return Ada.Real_Time.Time_Span
-                renames Ada.Real_Time."-";
-   -- make the predefined subtraction operator available for time
-
-   package L renames Lights;
-
-   Lights: L.Light_Array( 1 .. 4 ); -- lights shining on the image
-   Things: Objects.Thing_Array( 1 .. 3 ); -- things present in the image
-   Camera: Cameras.Camera_Type;
-
-   Scene: RayTracer.Scene_Type(
-                               Light_Count => Lights'Length,
-                               Thing_Count => Things'Length
-                              );
-   -- the scene to display
-
 begin
-
-   -- set up the objects in the scene, the lights, and the Camera_Type
-
-   Objects.Create_Plane(
-                        Things(1),
-                        Vectors.Create_Vector(0.0, 1.0, 0.0),
-                        0.0,
-                        Objects.Checkerboard
-                       );
-   Objects.Create_Sphere(
-                         Things(2),
-                         Vectors.Create_Vector(0.0, 1.0, -0.25),
-                         1.0,
-                         Objects.Shiny
-                        );
-   Objects.Create_Sphere(
-                         Things(3),
-                         Vectors.Create_Vector(-1.0, 0.5, 1.5),
-                         0.5,
-                         Objects.Shiny
-                        );
-
-   Lights(1) := L.Create_Light(
-                               Vectors.Create_Vector(-2.0, 2.5, 0.0),
-                               Colors.Create_Color(0.49, 0.07, 0.07)
-                              );
-   Lights(2) := L.Create_Light(
-                               Vectors.Create_Vector(1.5, 2.5, 1.5),
-                               Colors.Create_Color(0.07, 0.07, 0.49)
-                              );
-   Lights(3) := L.Create_Light(
-                               Vectors.Create_Vector(1.5, 2.5, -1.5),
-                               Colors.Create_Color(0.07, 0.49, 0.071)
-                              );
-   Lights(4) := L.Create_Light(
-                               Vectors.Create_Vector(0.0, 3.5, 0.0),
-                               Colors.Create_Color(0.21, 0.21, 0.35)
-                              );
-
-   Camera := Cameras.Create_Camera(
-                                   Vectors.Create_Vector(3.0, 2.0, 4.0),
-                                   Vectors.Create_Vector(-1.0, 0.5, 0.0)
-                                  );
-
-   RayTracer.Create_Scene(Scene, Things, Lights, Camera, 5);
 
    -- render and time the rendering
 
-   Put_Line("started");
-
    Start := Ada.Real_Time.Clock;
 
-   RayTracer.Render_Scene(Scene, Bmp, Width, Height);
+   RayTracer.Render_Scene(Bmp, Width, Height);
 
    Stop := Ada.Real_Time.Clock;
-   Difference := Stop - Start;
 
-   -- report time, then save output
-
+   Bitmap.Save_RGB_Bitmap(Bmp, Width, Height, 32, Output);
    Put_Line(
-            "Completed in"
-            & Duration'Image( Ada.Real_Time.To_Duration(Difference))
-            & " seconds"
-           );
-   Bitmap.Save_RGB_Bitmap(Bmp, Width, Height, 32, "ada-raytracer.bmp");
+      "render time_ms="
+      & Trim (Duration'Image (Ada.Real_Time.To_Duration (Stop - Start) * 1000), Left)
+      & " width=" & Trim(Int32'Image(Width), Left)
+      & " height=" & Trim(Int32'Image(Height), Left)
+      & " output=""" & Output & """");
 
 end Main;

@@ -2,7 +2,7 @@ unit RayTracer;
 
 interface
 
-uses Classes, Vcl.Graphics, Math, Generics.Collections, Windows, SysUtils;
+uses Math, SysUtils, RenderBitmap;
 
 type
   Surface = class;
@@ -126,7 +126,7 @@ type
     function GetReflectionColor(Thing: Thing; const pos, normal, rd: Vector;
       depth: Integer): Color;
     function GetNaturalColor(Thing: Thing; const pos, norm, rd: Vector): Color;
-    procedure Render(Scene: Scene; img: Vcl.Graphics.TBitmap);
+    procedure Render(Scene: Scene; img: TBitmap);
   end;
 
   Sphere = class(Thing)
@@ -154,13 +154,12 @@ type
   end;
 
 implementation
-
 { Vector }
 constructor Vector.Create(x, y, z: Double);
 begin
-  self.x := x;
-  self.y := y;
-  self.z := z;
+  Self.x := x;
+  Self.y := y;
+  Self.z := z;
 end;
 
 function Vector.Cross(const v: Vector): Vector;
@@ -191,14 +190,14 @@ function Vector.Norm: Vector;
 var
   divBy, m: Double;
 begin
-  m := self.Length();
+  m := Self.Length();
 
   if (m = 0) then
     divBy := MaxDouble
   else
     divBy := 1.0 / m;
 
-  Result := divBy * self;
+  Result := divBy * Self;
 end;
 
 class operator Vector.Subtract(const a, b: Vector): Vector;
@@ -241,9 +240,9 @@ end;
 
 constructor Color.Create(r, g, b: Double);
 begin
-  self.r := r;
-  self.g := g;
-  self.b := b;
+  Self.r := r;
+  Self.g := g;
+  Self.b := b;
 end;
 
 class operator Color.Multiply(const a, b: Color): Color;
@@ -255,9 +254,9 @@ end;
 
 function Color.ToDrawingColor: RGBColor;
 begin
-  Result.r := Color.Clamp(self.r * 255.0);
-  Result.g := Color.Clamp(self.g * 255.0);
-  Result.b := Color.Clamp(self.b * 255.0);
+  Result.r := Color.Clamp(Self.r * 255.0);
+  Result.g := Color.Clamp(Self.g * 255.0);
+  Result.b := Color.Clamp(Self.b * 255.0);
   Result.a := 255;
 end;
 
@@ -267,30 +266,29 @@ constructor Camera.Create(pos, lookAt: Vector);
 var
   down: Vector;
 begin
-
   down := Vector.Create(0.0, -1.0, 0.0);
 
-  self.Pos := pos;
-  self.ForwardDir := (lookAt - self.Pos).Norm;
-  self.Right := 1.5 * self.ForwardDir.Cross(down).Norm();
-  self.Up := 1.5 * self.ForwardDir.Cross(self.Right).Norm();
+  Self.Pos := pos;
+  Self.ForwardDir := (lookAt - Self.Pos).Norm;
+  Self.Right := 1.5 * Self.ForwardDir.Cross(down).Norm();
+  Self.Up := 1.5 * Self.ForwardDir.Cross(Self.Right).Norm();
 end;
 
 { Ray }
 
 constructor Ray.Create(const start, dir: Vector);
 begin
-  self.Start := start;
-  self.Dir := dir;
+  Self.Start := start;
+  Self.Dir := dir;
 end;
 
 { Intersection }
 
 constructor Intersection.Create(Thing: Thing; const Ray: Ray; dist: Double);
 begin
-  self.Thing := Thing;
-  self.Ray := Ray;
-  self.Dist := dist;
+  Self.Thing := Thing;
+  Self.Ray := Ray;
+  Self.Dist := dist;
 end;
 
 class function Intersection.Invalid: Intersection;
@@ -301,22 +299,22 @@ end;
 
 function Intersection.IsValid: boolean;
 begin
-  Result := Assigned(self.Thing);
+  Result := Assigned(Self.Thing);
 end;
 
 { Light }
 constructor Light.Create(pos: Vector; Color: Color);
 begin
-  self.Pos := pos;
-  self.Color := Color;
+  Self.Pos := pos;
+  Self.Color := Color;
 end;
 
 { Sphere }
 constructor Sphere.Create(center: Vector; radius: Double; Surface: Surface);
 begin
-  self.radius2 := radius * radius;
-  self.center := center;
-  self._surface := Surface;
+  Self.radius2 := radius * radius;
+  Self.center := center;
+  Self._surface := Surface;
 end;
 
 function Sphere.Intersect(const Ray: Ray): Intersection;
@@ -324,14 +322,13 @@ var
   eo: Vector;
   v, dist, disc: Double;
 begin
-
-  eo := self.center - Ray.Start;
+  eo := Self.center - Ray.Start;
   v := eo.Dot(Ray.Dir);
   dist := 0;
 
   if (v >= 0) then
   begin
-    disc := self.radius2 - (eo.Dot(eo) - (v * v));
+    disc := Self.radius2 - (eo.Dot(eo) - (v * v));
     if (disc >= 0) then
     begin
       dist := v - Sqrt(disc);
@@ -342,19 +339,18 @@ begin
     Result := Intersection.Invalid()
   else
   begin
-    Result := Intersection.Create(self, Ray, dist);
+    Result := Intersection.Create(Self, Ray, dist);
   end;
-
 end;
 
 function Sphere.Normal(const pos: Vector): Vector;
 begin
-  Result := (pos - self.center).Norm;
+  Result := (pos - Self.center).Norm;
 end;
 
 function Sphere.Surface: Surface;
 begin
-  Result := self._surface;
+  Result := Self._surface;
 end;
 
 { ShinySurface }
@@ -409,29 +405,30 @@ end;
 
 constructor Plane.Create(norm: Vector; offset: Double; Surface: Surface);
 begin
-  self.norm := norm;
-  self.offset := offset;
-  self._surface := Surface;
+  Self.norm := norm;
+  Self.offset := offset;
+  Self._surface := Surface;
 end;
 
 function Plane.Intersect(const Ray: Ray): Intersection;
 var
   dist, denom: Double;
 begin
-  denom := self.norm.Dot(Ray.Dir);
+  denom := Self.norm.Dot(Ray.Dir);
   if (denom > 0) then
   begin
     Result := Intersection.Invalid();
-  end else
+  end
+  else
   begin
     dist := (norm.Dot(Ray.Start) + offset) / (-denom);
-    Result := Intersection.Create(self, Ray, dist);
+    Result := Intersection.Create(Self, Ray, dist);
   end;
 end;
 
 function Plane.Normal(const pos: Vector): Vector;
 begin
-  Result := self.norm;
+  Result := Self.norm;
 end;
 
 function Plane.Surface: Surface;
@@ -442,7 +439,7 @@ end;
 { RayTracerEngine }
 constructor RayTracerEngine.Create;
 begin
-  self.MaxDepth := 5;
+  Self.MaxDepth := 5;
 end;
 
 function RayTracerEngine.GetNaturalColor(Thing: Thing;
@@ -458,7 +455,6 @@ var
   item: Light;
   roughness: Double;
 begin
-
   Result := Color.DefaultColor;
   diffuseColor := Thing.Surface.Diffuse(pos);
   specularColor := Thing.Surface.Specular(pos);
@@ -471,7 +467,7 @@ begin
     livec := ldis.Norm;
 
     testRay.Dir := livec;
-    neatIsect := self.Intersections(testRay);
+    neatIsect := Self.Intersections(testRay);
 
     inShadow := neatIsect.IsValid() and (neatIsect.Dist <= ldis.Length());
 
@@ -490,10 +486,9 @@ begin
       else
         scolor := Color.DefaultColor;
 
-      Result := Result + ((diffuseColor * lcolor) + (specularColor * scolor));
+      Result := Result + (diffuseColor * lcolor) + (specularColor * scolor);
     end;
   end;
-
 end;
 
 function RayTracerEngine.GetReflectionColor(Thing: Thing;
@@ -502,7 +497,7 @@ var
   r: Ray;
 begin
   r := Ray.Create(pos, rd);
-  Result := Thing.Surface.Reflect(pos) * self.TraceRay(r, depth + 1);
+  Result := Thing.Surface.Reflect(pos) * Self.TraceRay(r, depth + 1);
 end;
 
 function RayTracerEngine.Intersections(const Ray: Ray): Intersection;
@@ -526,43 +521,42 @@ begin
   Result := closestInter;
 end;
 
-procedure RayTracerEngine.Render(Scene: Scene; img: Vcl.Graphics.TBitmap);
+procedure RayTracerEngine.Render(Scene: Scene; img: TBitmap);
 var
   x, y, w, h: Integer;
   destColor: Color;
   testRay: Ray;
   c: RGBColor;
-  stride, pos: Integer;
+  pos: Integer;
   start: PBYTE;
 
   function getPoint(x, y: Integer; Camera: Camera): Vector;
   var
-    recenterX, recenterY: Double;
+    screenWidth, screenHeight, recenterX, recenterY: Double;
   begin
-    recenterX := (x - (w / 2.0)) / 2.0 / w;
-    recenterY := -(y - (h / 2.0)) / 2.0 / h;
+    screenWidth := w;
+    screenHeight := h;
+    recenterX := (x - screenWidth / 2.0) / 2.0 / screenHeight;
+    recenterY := -(y - screenHeight / 2.0) / 2.0 / screenHeight;
     Result := (Camera.ForwardDir + ((recenterX * Camera.Right) +
       (recenterY * Camera.Up))).Norm();
   end;
 
 begin
+  Self.Scene := Scene;
+  w := img.Width;
+  h := img.Height;
 
-  self.Scene := Scene;
-  w := img.Width - 1;
-  h := img.Height - 1;
-
-  start := img.ScanLine[0];
-  stride := Integer(img.ScanLine[1]) - Integer(img.ScanLine[0]);
-
-  for y := 0 to h do
+  for y := 0 to h - 1 do
   begin
-    pos := y * stride;
-    for x := 0 to w do
+    start := img.ScanLine[y];
+    pos := 0;
+    for x := 0 to w - 1 do
     begin
       testRay.Start := Scene.xcamera.Pos;
       testRay.Dir := getPoint(x, y, Scene.xcamera);
 
-      destColor := self.TraceRay(testRay, 0);
+      destColor := Self.TraceRay(testRay, 0);
 
       c := destColor.ToDrawingColor;
       start[pos] := c.b;
@@ -586,13 +580,13 @@ begin
   normal := isect.Thing.Normal(pos);
   reflectDir := d - (2.0 * normal.Dot(d) * normal);
 
-  naturalColor := Color.Background + self.GetNaturalColor(isect.Thing, pos,
+  naturalColor := Color.Background + Self.GetNaturalColor(isect.Thing, pos,
     normal, reflectDir);
 
-  if depth >= self.MaxDepth then
+  if depth >= Self.MaxDepth then
     reflectedColor := Color.Grey
   else
-    reflectedColor := self.GetReflectionColor(isect.Thing, pos, normal,
+    reflectedColor := Self.GetReflectionColor(isect.Thing, pos, normal,
       reflectDir, depth);
 
   Result := naturalColor + reflectedColor;
@@ -602,11 +596,12 @@ function RayTracerEngine.TraceRay(const Ray: Ray; depth: Integer): Color;
 var
   isect: Intersection;
 begin
-  isect := self.Intersections(Ray);
+  isect := Self.Intersections(Ray);
   if (isect.IsValid()) then
   begin
-    Result := self.Shade(isect, depth);
-  end else
+    Result := Self.Shade(isect, depth);
+  end
+  else
   begin
     Result := Color.Background;
   end;
@@ -618,32 +613,29 @@ var
   shiny: ShinySurface;
   checkerboard: CheckerboardSurface;
 begin
-
   SetLength(things, 3);
   SetLength(lights, 4);
 
   shiny := ShinySurface.Create;
   checkerboard := CheckerboardSurface.Create;
 
-  things[0] := (Plane.Create(Vector.Create(0.0, 1.0, 0.0), 0.0,    checkerboard));
+  things[0] := (Plane.Create(Vector.Create(0.0, 1.0, 0.0), 0.0, checkerboard));
   things[1] := (Sphere.Create(Vector.Create(0.0, 1.0, -0.25), 1.0, shiny));
-  things[2] := (Sphere.Create(Vector.Create(-1.0, 0.5, 1.5), 0.5,  shiny));
+  things[2] := (Sphere.Create(Vector.Create(-1.0, 0.5, 1.5), 0.5, shiny));
 
   lights[0] := (Light.Create(Vector.Create(-2.0, 2.5, 0.0), Color.Create(0.49, 0.07, 0.07)));
-  lights[1] := (Light.Create(Vector.Create(1.5, 2.5, 1.5),  Color.Create(0.07,  0.07, 0.49)));
+  lights[1] := (Light.Create(Vector.Create(1.5, 2.5, 1.5), Color.Create(0.07, 0.07, 0.49)));
   lights[2] := (Light.Create(Vector.Create(1.5, 2.5, -1.5), Color.Create(0.07, 0.49, 0.071)));
-  lights[3] := (Light.Create(Vector.Create(0.0, 3.5, 0.0),  Color.Create(0.21,  0.21, 0.35)));
+  lights[3] := (Light.Create(Vector.Create(0.0, 3.5, 0.0), Color.Create(0.21, 0.21, 0.35)));
 
-  self.xcamera := Camera.Create(Vector.Create(3.0, 2.0, 4.0), Vector.Create(-1.0, 0.5, 0.0));
+  Self.xcamera := Camera.Create(Vector.Create(3.0, 2.0, 4.0), Vector.Create(-1.0, 0.5, 0.0));
 end;
 
 initialization
+  Color.White := Color.Create(1, 1, 1);
+  Color.Grey := Color.Create(0.5, 0.5, 0.5);
+  Color.Black := Color.Create(0, 0, 0);
 
-Color.White := Color.Create(1, 1, 1);
-Color.Grey := Color.Create(0.5, 0.5, 0.5);
-Color.Black := Color.Create(0, 0, 0);
-
-Color.DefaultColor := Color.Black;
-Color.Background := Color.Black;
-
+  Color.DefaultColor := Color.Black;
+  Color.Background := Color.Black;
 end.

@@ -204,7 +204,7 @@ class Camera
 
     public function getPoint(int $x, int $y, int $screenWidth, int $screenHeight)
     {
-        $recenterX = ($x - ($screenWidth / 2.0)) / 2.0 / $screenWidth;
+        $recenterX = ($x - ($screenWidth / 2.0)) / 2.0 / $screenHeight;
         $recenterY = - ($y - ($screenHeight / 2.0)) / 2.0 / $screenHeight;
 
         $a = $this->right->times($recenterX);

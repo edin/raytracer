@@ -115,7 +115,7 @@ class Camera(var pos: Vector, lookAt: Vector) {
   var up: Vector = this.forward.cross(right).norm().times(1.5)
 
   def getPoint(x: Int, y: Int, screenWidth: Int, screenHeight: Int): Vector = {
-    val recenterX: Double = (x - (screenWidth / 2.0)) / 2.0 / screenWidth
+    val recenterX: Double = (x - (screenWidth / 2.0)) / 2.0 / screenHeight
     val recenterY: Double = -(y - (screenHeight / 2.0)) / 2.0 / screenHeight
     forward.plus(right.times(recenterX)).plus(up.times(recenterY)).norm()
   }

@@ -50,7 +50,7 @@ namespace Tools.Application
             }
             catch (Exception ex)
             {
-                
+                Environment.ExitCode = 1;
                 Console.WriteLine("Error:");
                 var exception = ex;
                 while (exception != null)

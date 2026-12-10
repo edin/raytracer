@@ -137,7 +137,7 @@ Class Image
     End Sub
 
     Public Sub SetColor(x As Integer, y As Integer, c As RGBColor)
-        Data(y * Height + x) = c
+        Data(y * Width + x) = c
     End Sub
 
     Public Sub Save(fileName As String)
@@ -224,7 +224,7 @@ Structure Color
     Public Shared Function Clamp(c As Double) As Byte
         If (c > 1.0) Then Return 255
         If (c < 0.0) Then Return 0
-        Return CByte(c * 255)
+        Return CByte(Math.Floor(c * 255))
     End Function
 
 End Structure
@@ -244,9 +244,9 @@ Class Camera
     End Sub
 
     Function GetPoint(x As Integer, y As Integer, w As Integer, h As Integer) As Vector
-        Dim recenterX = (x - (w / 2.0)) / 2.0 / w
+        Dim recenterX = (x - (w / 2.0)) / 2.0 / h
         Dim recenterY = -(y - (h / 2.0)) / 2.0 / h
-        Return (Me.Forward + (recenterX * Me.Right) + (recenterY * Me.Up)).Norm()
+        Return ((recenterX * Me.Right) + (recenterY * Me.Up) + Me.Forward).Norm()
     End Function
 
 End Class

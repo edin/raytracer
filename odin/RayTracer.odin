@@ -3,6 +3,8 @@ package main
 import "core:fmt"
 import "core:math"
 import "core:os"
+import "core:strconv"
+import "core:time"
 
 FarAway: f64 = 1_000_000.0;
 MaxDepth: int = 5;
@@ -123,8 +125,8 @@ Light :: struct {
 };
 
 Scene :: struct {
-    things: []Thing,
-    lights: []Light,
+    things: [3]Thing,
+    lights: [4]Light,
     camera: Camera
 }
 
@@ -158,9 +160,9 @@ GetPoint :: proc (camera: Camera, x: int, y: int, w: int, h: int) -> Vector {
     yf := f64(y);
     wf := f64(w);
     hf := f64(h);
-    recenterX :=  (xf - (wf / 2.0)) / 2.0 / wf;
+    recenterX :=  (xf - (wf / 2.0)) / 2.0 / hf;
     recenterY := -(yf - (hf / 2.0)) / 2.0 / hf;
-    return Norm(camera.forward + (camera.right * recenterX) + (camera.up * recenterY));
+    return Norm((camera.right * recenterX) + (camera.up * recenterY) + camera.forward);
 }
 
 GetSurfaceProperties :: proc (surface: Surface, pos: Vector) -> SurfaceProperties {
@@ -203,7 +205,9 @@ GetIntersection :: proc(thing: Thing, ray: Ray) -> union{Intersection} {
             disc := this.radius2 - (Dot(eo, eo) - (v * v));
             if (disc >= 0.0) {
                 dist := v - math.sqrt(disc);
-                return Intersection{this, ray, dist};
+                if dist != 0 {
+                    return Intersection{this, ray, dist};
+                }
             }
         }
     };
@@ -248,11 +252,11 @@ Shade :: proc(scene: Scene, isect: Intersection, depth: int) -> Color {
     d          := isect.ray.dir;
     pos        := (d * isect.dist) + isect.ray.start;
     normal     := GetObjectNormal(isect.thing, pos);
-    reflectDir := Norm(d - (normal * (Dot(normal, d) * 2.0)));
+    reflectDir := d - (normal * (Dot(normal, d) * 2.0));
 
     surface    := GetSurfaceProperties(GetSurfaceType(isect.thing), pos);
 
-    naturalColor   := GetNaturalColor(scene, surface, pos, normal, reflectDir) + Background;
+    naturalColor   := GetNaturalColor(scene, surface, pos, normal, Norm(reflectDir)) + Background;
     reflectedColor := Grey;
 
     if depth < MaxDepth {
@@ -308,13 +312,13 @@ CreateImage :: proc(w: int, h: int) -> Image {
 };
 
 CreateScene:: proc () -> Scene {
-    things := []Thing{
+    things := [?]Thing{
         Plane{Vector{0.0, 1.0, 0.0}, 0.0, Surface.Checkerboard},
         Sphere{Vector{0.0, 1.0, -0.25}, 1.0, Surface.Shiny},
         Sphere{Vector{-1.0, 0.5, 1.5}, 0.5*0.5, Surface.Shiny}
     };
 
-    lights := []Light{
+    lights := [?]Light{
         Light{Vector{-2.0, 2.5, 0.0}, Color{0.49, 0.07, 0.07}},
         Light{Vector{1.5, 2.5, 1.5}, Color{0.07, 0.07, 0.49}},
         Light{Vector{1.5, 2.5, -1.5}, Color{0.07, 0.49, 0.071}},
@@ -332,7 +336,7 @@ Render:: proc (scene: Scene, image: Image) {
             pt    := GetPoint(scene.camera, x, y, w, h);
             ray   := Ray {scene.camera.pos, pt};
             color := TraceRay(scene, ray, 0);
-            image.data[y*h+x] = ToRgbColor(color);
+            image.data[y*w+x] = ToRgbColor(color);
         }
     }
 }
@@ -355,7 +359,7 @@ Save :: proc (image: Image, fileName: string) {
     bfh.bfOffBits = size_of(BITMAPINFOHEADER) + size_of(BITMAPFILEHEADER);
     bfh.bfSize = bfh.bfOffBits + bmpInfoHeader.biSizeImage;
 
-    f, err := os.open(fileName, os.O_WRONLY | os.O_CREATE);
+    f, err := os.open(fileName, os.O_WRONLY | os.O_CREATE | os.O_TRUNC);
     if err == os.ERROR_NONE {
         os.write_ptr(f, &bfh, size_of(bfh));
         os.write_ptr(f, &bmpInfoHeader, size_of(bmpInfoHeader));
@@ -365,8 +369,34 @@ Save :: proc (image: Image, fileName: string) {
 };
 
 main :: proc() {
+    width, height := 500, 500;
+    output := "odin-ray.bmp";
+    for i := 1; i < len(os.args); i += 2 {
+        if i + 1 >= len(os.args) {
+            fmt.eprintln("Expected a value for", os.args[i]);
+            os.exit(1);
+        }
+        option, value := os.args[i], os.args[i + 1];
+        switch option {
+        case "--width", "--height":
+            dimension, ok := strconv.parse_int(value);
+            if !ok || dimension <= 0 {
+                fmt.eprintln("Expected a positive integer for", option);
+                os.exit(1);
+            }
+            if option == "--width" { width = dimension; } else { height = dimension; }
+        case "--output":
+            output = value;
+        case:
+            fmt.eprintln("Unknown option", option);
+            os.exit(1);
+        }
+    }
     scene := CreateScene();
-    image := CreateImage(500, 500);
+    image := CreateImage(width, height);
+    start := time.tick_now();
     Render(scene, image);
-    Save(image, "odin-ray.bmp");
+    elapsed_ms := time.duration_milliseconds(time.tick_since(start));
+    Save(image, output);
+    fmt.printf("render time_ms=%.4f width=%d height=%d output=\"%s\"\n", elapsed_ms, width, height, output);
 }

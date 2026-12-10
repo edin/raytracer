@@ -135,7 +135,7 @@ struct Camera
 
     Vector GetPoint(int x, int y, int screenWidth, int screenHeight) const
     {
-        double recenterX = (x - (screenWidth / 2.0)) / 2.0 / screenWidth;
+        double recenterX = (x - (screenWidth / 2.0)) / 2.0 / screenHeight;
         double recenterY = -(y - (screenHeight / 2.0)) / 2.0 / screenHeight;
         return (this->forward + ((this->right * recenterX) + (this->up * recenterY))).Norm();
     }
@@ -167,10 +167,10 @@ struct SurfacePropreties
     Color Diffuse;
     Color Specular;
     double Reflect = 0.0;
-    double Roughness = 0.0;
+    unsigned int Roughness = 0;
 
     SurfacePropreties() {}
-    SurfacePropreties(Color diffuse, Color specular, double reflect, double roughness) :
+    SurfacePropreties(Color diffuse, Color specular, double reflect, unsigned int roughness) :
         Diffuse(diffuse), Specular(specular), Reflect(reflect), Roughness(roughness)
     {}
 };
@@ -249,7 +249,7 @@ struct ShinySurface : public Surface
 {
     SurfacePropreties GetSurfaceProperties(const Vector& pos) const override
     {
-        return SurfacePropreties(Color::White, Color::Grey, 0.7, 250.0);
+        return SurfacePropreties(Color::White, Color::Grey, 0.7, 250);
     }
 };
 
@@ -264,7 +264,7 @@ struct CheckerboardSurface : public Surface
             diffuse = Color::White;
             reflect = 0.1;
         }
-        return SurfacePropreties(diffuse, Color::White, reflect, 150.0);
+        return SurfacePropreties(diffuse, Color::White, reflect, 150);
     }
 };
 
@@ -290,6 +290,19 @@ public:
         camera = Camera(Vector(3.0, 2.0, 4.0), Vector(-1.0, 0.5, 0.0));
     }
 };
+
+static double PowerInt(double base, unsigned int exponent)
+{
+    double result = 1.0;
+    while (exponent != 0)
+    {
+        if ((exponent & 1u) != 0)
+            result *= base;
+        exponent >>= 1;
+        base *= base;
+    }
+    return result;
+}
 
 class RayTracerEngine
 {
@@ -360,7 +373,7 @@ class RayTracerEngine
                 double specular = livec * reflectDir;
 
                 Color lcolor = (illum > 0) ? (light.color.Scale(illum)) : Color::DefaultColor;
-                Color scolor = (specular > 0) ? (light.color.Scale(pow(specular, surface.Roughness))) : Color::DefaultColor;
+                Color scolor = (specular > 0) ? light.color.Scale(PowerInt(specular, surface.Roughness)) : Color::DefaultColor;
                 result = result + lcolor * surface.Diffuse + scolor * surface.Specular;
             }
         }

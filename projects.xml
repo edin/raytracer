@@ -6,10 +6,10 @@
     <Project Path="php" Language="PHP">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Run Process="cmd" Arguments="/c php RayTracer.php" />
+                <Run Process="cmd" Arguments="/c php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M RayTracer.php" />
             </Platform>
             <Platform Name="Linux">
-                <Run Process="php" Arguments="RayTracer.php" />
+                <Run Process="php" Arguments="-d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M RayTracer.php" />
             </Platform>
         </Command>
     </Project>
@@ -72,7 +72,7 @@
     <Project Path="scala" Language="Scala">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Run Process="cmd" Arguments="/c scala .\RayTracer.scala --" />
+                <Run Process="cmd" Arguments="/c scala --server=false .\RayTracer.scala --" />
             </Platform>
             <Platform Name="Linux">
                 <Run Process="scala" Arguments="./RayTracer.scala --" />
@@ -84,11 +84,11 @@
         <Command Name="Default">
             <Platform Name="Windows">
                 <Build Process="dotnet" Arguments="build --configuration Release"/>
-                <Run Process=".\bin\Release\net5.0\RayTracer.exe"/>
+                <Run Process=".\bin\Release\net10.0\RayTracer.exe"/>
             </Platform>
             <Platform Name="Linux">
                 <Build Process="dotnet" Arguments="build --configuration Release"/>
-                <Run Process="dotnet" Arguments="bin/Release/net5.0/RayTracer.dll"/>
+                <Run Process="dotnet" Arguments="bin/Release/net10.0/RayTracer.dll"/>
             </Platform>
         </Command>
     </Project>
@@ -97,11 +97,11 @@
         <Command Name="Default">
             <Platform Name="Windows">
                 <Build Process="dotnet" Arguments="build --configuration Release" />
-                <Run Process=".\bin\Release\net5.0\RayTracer.exe"/>
+                <Run Process=".\bin\Release\net10.0\RayTracer.exe"/>
             </Platform>
             <Platform Name="Linux">
                 <Build Process="dotnet" Arguments="build --configuration Release" />
-                <Run Process="dotnet" Arguments="bin/Release/net5.0/RayTracer.dll"/>
+                <Run Process="dotnet" Arguments="bin/Release/net10.0/RayTracer.dll"/>
             </Platform>
         </Command>
     </Project>
@@ -113,7 +113,7 @@
                 <Run   Process="RayTracer.exe"/>
             </Platform>
             <Platform Name="Linux">
-                <Build Process="gcc" Arguments="RayTracer.c -O3 -o RayTracer" />
+                <Build Process="gcc" Arguments="RayTracer.c -O3 -o RayTracer -lm" />
                 <Run Process="./RayTracer" />
             </Platform>
         </Command>
@@ -135,7 +135,7 @@
     <Project Path="nim" Language="Nim">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Build Process="nim" Arguments="c -d:danger -d:lto -d:intpow --passC:&quot;-march=native&quot; RayTracer.nim" />
+                <Build Process="nim" Arguments="c -d:danger --passC:-flto=1 --passL:-flto=1 -d:intpow --passC:&quot;-march=native&quot; RayTracer.nim" />
                 <Run Process="RayTracer.exe"/>
             </Platform>
             <Platform Name="Linux">
@@ -152,8 +152,8 @@
                 <Run Process="RayTracer.exe"/>
             </Platform>
             <Platform Name="Linux">
-                <Build Process="g++" Arguments="RayTracer.cpp -O2 -std=c++17 -s -o RayTracer" />
-                <Run Process="./RayTracer"/>
+                <Build Process="g++" Arguments="RayTracer.cpp -O2 -std=c++17 -s -flto=1 -o raytracer-cpp.exe" />
+                <Run Process="./raytracer-cpp.exe"/>
             </Platform>
         </Command>
     </Project>
@@ -175,11 +175,11 @@
         <Command Name="Default">
             <Platform Name="Windows">
                 <Build Process="dotnet" Arguments="build --configuration Release" />
-                <Run Process=".\bin\Release\net5.0\RayTracer.exe"/>
+                <Run Process=".\bin\Release\net10.0\RayTracer.exe"/>
             </Platform>
             <Platform Name="Linux">
                 <Build Process="dotnet" Arguments="build --configuration Release" />
-                <Run Process="dotnet" Arguments="bin/Release/net5.0/RayTracer.dll"/>
+                <Run Process="dotnet" Arguments="bin/Release/net10.0/RayTracer.dll"/>
             </Platform>
         </Command>
     </Project>  
@@ -271,6 +271,64 @@
             <Platform Name="Linux">
                 <Build Process="swiftc" Arguments="-O RayTracer.swift -o RayTracer" />
                 <Run Process="./RayTracer" />
+            </Platform>
+        </Command>
+    </Project>
+    <Project Path="ada" Language="Ada">
+        <Command Name="Default">
+            <Platform Name="Windows">
+                <Build Process="gnatmake" Arguments="-gnat2020 -Isrc src/main.adb -O3 -o RayTracer.exe -largs -Wl,--stack,33554432" />
+                <Run Process=".\RayTracer.exe" />
+            </Platform>
+            <Platform Name="Linux">
+                <Build Process="gnatmake" Arguments="-gnat2022 -Isrc src/main.adb -O3 -o RayTracer" />
+                <Run Process="./RayTracer" />
+            </Platform>
+        </Command>
+    </Project>
+    <Project Path="odin" Language="Odin">
+        <Command Name="Default">
+            <Platform Name="Windows">
+                <Build Process="odin" Arguments="build RayTracer.odin -file -o:speed -out:RayTracer.exe" />
+                <Run Process=".\RayTracer.exe" />
+            </Platform>
+            <Platform Name="Linux">
+                <Build Process="odin" Arguments="build RayTracer.odin -file -o:speed -out:RayTracer" />
+                <Run Process="./RayTracer" />
+            </Platform>
+        </Command>
+    </Project>
+    <Project Path="delphi" Language="Delphi / Free Pascal">
+        <Command Name="Default">
+            <Platform Name="Windows">
+                <Build Process="cmd" Arguments="/c fpc\build.cmd" />
+                <Run Process=".\obj\fpc\DelphiRayTracer.exe" />
+            </Platform>
+            <Platform Name="Any">
+                <Build Process="sh" Arguments="fpc/check.sh build" />
+                <Run Process="sh" Arguments="fpc/check.sh run" />
+            </Platform>
+        </Command>
+    </Project>
+    <Project Path="jruby" Language="JRuby">
+        <Command Name="Default">
+            <Platform Name="Windows">
+                <Run Process="cmd" Arguments="/c jruby ../ruby/RayTracer.rb" />
+            </Platform>
+            <Platform Name="Any">
+                <Run Process="jruby" Arguments="../ruby/RayTracer.rb" />
+            </Platform>
+        </Command>
+    </Project>
+    <Project Path="kotlin-native" Language="Kotlin/Native">
+        <Command Name="Default">
+            <Platform Name="Windows">
+                <Build Process="cmd" Arguments="/c kotlinc-native RayTracer.kt -opt -o RayTracer" />
+                <Run Process=".\RayTracer.exe" />
+            </Platform>
+            <Platform Name="Any">
+                <Build Process="kotlinc-native" Arguments="RayTracer.kt -opt -o RayTracer" />
+                <Run Process="./RayTracer.kexe" />
             </Platform>
         </Command>
     </Project>

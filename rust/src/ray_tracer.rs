@@ -1,16 +1,56 @@
 #![allow(unused_must_use, dead_code)]
 
-extern crate bmp;
 extern crate rayon;
-use bmp::Image;
-use bmp::Pixel;
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
 use std::time::Instant;
 
 use std::{env, ops};
 
 use rayon::prelude::*;
 
-const FAR_AWAY: f32 = 1000000.0;
+const FAR_AWAY: f64 = 1000000.0;
+
+struct Image {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+}
+
+impl Image {
+    fn new(width: u32, height: u32) -> Self {
+        Self {
+            width,
+            height,
+            pixels: vec![0; width as usize * height as usize * 4],
+        }
+    }
+
+    fn set_pixel(&mut self, x: u32, y: u32, color: RgbColor) {
+        let offset = (y as usize * self.width as usize + x as usize) * 4;
+        self.pixels[offset..offset + 4].copy_from_slice(&[color.b, color.g, color.r, color.a]);
+    }
+
+    fn save(&self, path: String) -> io::Result<()> {
+        const HEADER_SIZE: u32 = 54;
+        let size = self.pixels.len() as u32;
+        let mut header = [0; HEADER_SIZE as usize];
+        header[0..2].copy_from_slice(b"BM");
+        header[2..6].copy_from_slice(&(HEADER_SIZE + size).to_le_bytes());
+        header[10..14].copy_from_slice(&HEADER_SIZE.to_le_bytes());
+        header[14..18].copy_from_slice(&40u32.to_le_bytes());
+        header[18..22].copy_from_slice(&self.width.to_le_bytes());
+        header[22..26].copy_from_slice(&(-(self.height as i32)).to_le_bytes());
+        header[26..28].copy_from_slice(&1u16.to_le_bytes());
+        header[28..30].copy_from_slice(&32u16.to_le_bytes());
+        header[34..38].copy_from_slice(&size.to_le_bytes());
+
+        let mut file = BufWriter::new(File::create(path)?);
+        file.write_all(&header)?;
+        file.write_all(&self.pixels)?;
+        file.flush()
+    }
+}
 
 #[derive(Debug, Copy, Clone)]
 struct RgbColor {
@@ -22,17 +62,17 @@ struct RgbColor {
 
 #[derive(Debug, Copy, Clone)]
 struct Vector {
-    x: f32,
-    y: f32,
-    z: f32,
+    x: f64,
+    y: f64,
+    z: f64,
 }
 
 impl Vector {
-    fn new(x: f32, y: f32, z: f32) -> Vector {
+    fn new(x: f64, y: f64, z: f64) -> Vector {
         Vector { x, y, z }
     }
 
-    fn mag(&self) -> f32 {
+    fn mag(&self) -> f64 {
         let value = self.x * self.x + self.y * self.y + self.z * self.z;
         value.sqrt()
     }
@@ -43,7 +83,7 @@ impl Vector {
         *self * div
     }
 
-    fn dot(&self, v: Vector) -> f32 {
+    fn dot(&self, v: Vector) -> f64 {
         self.x * v.x + self.y * v.y + self.z * v.z
     }
 }
@@ -76,19 +116,19 @@ impl ops::Mul<Vector> for Vector {
     }
 }
 
-impl ops::Mul<f32> for Vector {
+impl ops::Mul<f64> for Vector {
     type Output = Self;
 
-    fn mul(self, k: f32) -> Self {
+    fn mul(self, k: f64) -> Self {
         Self::new(k * self.x, k * self.y, k * self.z)
     }
 }
 
 #[derive(Debug, Copy, Clone)]
 struct Color {
-    r: f32,
-    g: f32,
-    b: f32,
+    r: f64,
+    g: f64,
+    b: f64,
 }
 
 const COLOR_WHITE: Color = Color {
@@ -110,7 +150,7 @@ const COLOR_BACKGROUND: Color = COLOR_BLACK;
 const COLOR_DEFAULT_COLOR: Color = COLOR_BLACK;
 
 impl Color {
-    fn new(r: f32, g: f32, b: f32) -> Color {
+    fn new(r: f64, g: f64, b: f64) -> Color {
         Color { r, g, b }
     }
 
@@ -131,9 +171,9 @@ impl ops::Mul<Color> for Color {
     }
 }
 
-impl ops::Mul<f32> for Color {
+impl ops::Mul<f64> for Color {
     type Output = Self;
-    fn mul(self, k: f32) -> Self {
+    fn mul(self, k: f64) -> Self {
         Self::new(k * self.r, k * self.g, k * self.b)
     }
 }
@@ -184,11 +224,11 @@ struct Ray {
 struct Intersection {
     thing: Thing,
     ray: Ray,
-    dist: f32,
+    dist: f64,
 }
 
 impl Intersection {
-    fn new(thing: Thing, ray: Ray, dist: f32) -> Intersection {
+    fn new(thing: Thing, ray: Ray, dist: f64) -> Intersection {
         Intersection { thing, ray, dist }
     }
 }
@@ -202,8 +242,8 @@ enum Surface {
 struct SurfaceProperties {
     diffuse: Color,
     specular: Color,
-    reflect: f32,
-    roughness: f32,
+    reflect: f64,
+    roughness: f64,
 }
 
 impl Surface {
@@ -236,14 +276,14 @@ impl Surface {
 #[derive(Debug, Copy, Clone)]
 struct SphereInfo {
     surface: Surface,
-    radius2: f32,
+    radius2: f64,
     center: Vector,
 }
 
 #[derive(Debug, Copy, Clone)]
 struct PlaneInfo {
     surface: Surface,
-    offset: f32,
+    offset: f64,
     normal: Vector,
 }
 
@@ -259,7 +299,7 @@ struct Light {
 }
 
 impl Thing {
-    fn new_sphere(center: Vector, radius: f32, surface: Surface) -> Thing {
+    fn new_sphere(center: Vector, radius: f64, surface: Surface) -> Thing {
         Thing::Sphere(SphereInfo {
             surface,
             radius2: radius * radius,
@@ -267,7 +307,7 @@ impl Thing {
         })
     }
 
-    fn new_plane(normal: Vector, offset: f32, surface: Surface) -> Thing {
+    fn new_plane(normal: Vector, offset: f64, surface: Surface) -> Thing {
         Thing::Plane(PlaneInfo {
             surface,
             offset,
@@ -299,7 +339,9 @@ impl Thing {
                     let disc = sphere.radius2 - ((eo.dot(eo)) - (v * v));
                     if disc >= 0.0 {
                         let dist = v - disc.sqrt();
-                        return Some(Intersection::new(*self, *ray, dist));
+                        if dist != 0.0 {
+                            return Some(Intersection::new(*self, *ray, dist));
+                        }
                     }
                 }
                 None
@@ -381,7 +423,7 @@ impl RayTracerEngine {
         closest_intersection
     }
 
-    fn test_ray(&self, ray: &Ray) -> Option<f32> {
+    fn test_ray(&self, ray: &Ray) -> Option<f64> {
         self.intersections(ray).map(|r| r.dist)
     }
 
@@ -463,7 +505,8 @@ impl RayTracerEngine {
                     COLOR_DEFAULT_COLOR
                 };
 
-                result += (lcolor * surface.diffuse) + (scolor * surface.specular);
+                result += lcolor * surface.diffuse;
+                result += scolor * surface.specular;
             }
         }
         result
@@ -477,9 +520,9 @@ impl RayTracerEngine {
         screen_width: u32,
         screen_height: u32,
     ) -> Vector {
-        let rx = (x as f32 - (screen_width as f32 / 2.0)) / 2.0 / screen_width as f32;
-        let ry = -(y as f32 - (screen_height as f32 / 2.0)) / 2.0 / screen_height as f32;
-        (camera.forward + (camera.right * rx) + (camera.up * ry)).norm()
+        let rx = (x as f64 - (screen_width as f64 / 2.0)) / 2.0 / screen_height as f64;
+        let ry = -(y as f64 - (screen_height as f64 / 2.0)) / 2.0 / screen_height as f64;
+        ((camera.right * rx) + (camera.up * ry) + camera.forward).norm()
     }
 
     pub fn render(&self, image: &mut Image, w: u32, h: u32) {
@@ -492,13 +535,13 @@ impl RayTracerEngine {
             for x in 0..w {
                 ray.dir = self.get_point(x, y, self.scene.camera, w, h);
                 let color = self.trace_ray(&ray, 0).to_drawing_color();
-                image.set_pixel(x, y, Pixel::new(color.r, color.g, color.b));
+                image.set_pixel(x, y, color);
             }
         }
     }
 
     pub fn parallel_render(&self, image: &mut Image, w: u32, h: u32) {
-        let data: Vec<(u32, u32, Pixel)> = (0..(h * w))
+        let data: Vec<(u32, u32, RgbColor)> = (0..(h * w))
             .into_par_iter()
             .map(|v| (v / w, v % w))
             .map(|(y, x)| {
@@ -508,7 +551,7 @@ impl RayTracerEngine {
                 };
                 let color = self.trace_ray(&ray, 0).to_drawing_color();
 
-                (y, x, Pixel::new(color.r, color.g, color.b))
+                (y, x, color)
             })
             .collect();
 
@@ -596,5 +639,5 @@ fn main() {
         t, width, height, options.output
     );
 
-    image.save(options.output);
+    image.save(options.output).expect("could not save BMP");
 }

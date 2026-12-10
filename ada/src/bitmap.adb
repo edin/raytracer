@@ -13,13 +13,14 @@ pragma Ada_2022; -- use Ada_2022 features
 
 with Interfaces.C; use Interfaces.C; -- interface to C
 with Ada.Streams.Stream_IO;          -- writing data to disk
-with Ada.Text_IO; use Ada.Text_IO;   -- I/O
-
--- local packages
-
-with RayTracing_Constants; use RayTracing_Constants;
+with Interfaces;
 
 package body Bitmap is
+
+   subtype UInt32 is Interfaces.Unsigned_32;
+   use type Interfaces.Integer_32;
+   use type Interfaces.Unsigned_16;
+   use type Interfaces.Unsigned_32;
 
    bi_rgb: constant := 0; -- whether the data is compressed
 

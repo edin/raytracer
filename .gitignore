@@ -28,6 +28,10 @@ node_modules
 *.bmp
 __history/
 *.dcu
+*.kexe
+!/references/typescript-100x100.bmp
+!/references/typescript-200x200.bmp
+!/references/typescript-300x200.bmp
 /crystal/lib
 /rust/target
 /crystal/.shards
@@ -35,4 +39,12 @@ __history/
 .idea
 .metals
 /scala/target
+/scala/.scala-build/
+/ada/*.ali
+/ada/*.o
+/haskel/*.hi
+/haskel/*.o
+/crystal/*.dll
+/swift/RayTracer.exp
+/swift/RayTracer.lib
 __pycache__/
