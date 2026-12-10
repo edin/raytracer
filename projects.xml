@@ -3,6 +3,22 @@
     <!--
         Defaualt command should be single-threaded - it's only option for now
     -->
+    <Project Path="lua" Language="Lua">
+        <Command Name="Default">
+            <Platform Name="Any">
+                <Run Process="lua" Arguments="RayTracer.lua" />
+            </Platform>
+        </Command>
+    </Project>
+
+    <Project Path="luajit" Language="LuaJIT">
+        <Command Name="Default">
+            <Platform Name="Any">
+                <Run Process="luajit" Arguments="../lua/RayTracer.lua" />
+            </Platform>
+        </Command>
+    </Project>
+
     <Project Path="php" Language="PHP">
         <Command Name="Default">
             <Platform Name="Windows">
@@ -37,7 +53,7 @@
         <Command Name="Default">
             <Platform Name="Any">
                 <Build Process="javac"  Arguments="-d bin RayTracer.java" />
-                <Run Process="java" Arguments="-cp bin RayTracer" />
+                <Run Process="java" Arguments="-Xms16m -Xmx64m -XX:+UseSerialGC -cp bin RayTracer" />
             </Platform>
         </Command>
     </Project>
@@ -72,10 +88,10 @@
     <Project Path="scala" Language="Scala">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Run Process="cmd" Arguments="/c scala --server=false .\RayTracer.scala --" />
+                <Run Process="cmd" Arguments="/c scala --server=false .\RayTracer.scala --" JavaToolOptions="-Xms16m -Xmx128m -XX:+UseSerialGC" />
             </Platform>
             <Platform Name="Linux">
-                <Run Process="scala" Arguments="./RayTracer.scala --" />
+                <Run Process="scala" Arguments="./RayTracer.scala --" JavaToolOptions="-Xms16m -Xmx128m -XX:+UseSerialGC" />
             </Platform>
         </Command>
     </Project>
@@ -122,8 +138,8 @@
     <Project Path="d" Language="D">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Build Process="dmd" Arguments="RayTracer.d -m64 -O -inline -release -noboundscheck -of=RayTracer.exe" />
-                <Run Process="RayTracer.exe"/>
+                <Build Process="ldc2" Arguments="RayTracer.d -O3 -release -boundscheck=off -of=RayTracer.exe" />
+                <Run Process=".\RayTracer.exe"/>
             </Platform>
             <Platform Name="Linux">
                 <Build Process="ldc2" Arguments="RayTracer.d -O3 -release -boundscheck=off -of=RayTracer" />
@@ -313,10 +329,10 @@
     <Project Path="jruby" Language="JRuby">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Run Process="cmd" Arguments="/c jruby ../ruby/RayTracer.rb" />
+                <Run Process="cmd" Arguments="/c jruby ../ruby/RayTracer.rb" JavaToolOptions="-Xms16m -Xmx64m -XX:+UseSerialGC" />
             </Platform>
             <Platform Name="Any">
-                <Run Process="jruby" Arguments="../ruby/RayTracer.rb" />
+                <Run Process="jruby" Arguments="../ruby/RayTracer.rb" JavaToolOptions="-Xms16m -Xmx64m -XX:+UseSerialGC" />
             </Platform>
         </Command>
     </Project>

@@ -246,6 +246,9 @@ namespace Tools.Commands
             };
             ApplyBenchmarkEnvironment(startInfo, command.Process, command.Arguments);
 
+            if (!string.IsNullOrWhiteSpace(command.JavaToolOptions))
+                startInfo.Environment["JAVA_TOOL_OPTIONS"] = command.JavaToolOptions;
+
             var result = RunProcess(startInfo, timeoutMs, measureMemory: true);
             return new RunResult
             {

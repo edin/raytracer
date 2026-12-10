@@ -24,7 +24,7 @@ RUN apt-get update && \
         build-essential ca-certificates cargo curl fp-compiler gfortran ghc git \
         gnat-12 golang-go ldc libcurl4 libedit2 libevent-dev libgc-dev libgmp-dev \
         libncurses-dev libpcre3-dev libsqlite3-0 libxml2-dev libyaml-dev \
-        openjdk-11-jdk-headless php-cli php-opcache pkg-config python3 ruby zlib1g-dev && \
+        lua5.4 openjdk-11-jdk-headless php-cli php-opcache pkg-config python3 ruby zlib1g-dev && \
     for command in gnatmake gnatbind gnatlink gnatls; do \
         ln -s "/usr/bin/${command}-12" "/usr/local/bin/${command}"; \
     done && \
@@ -66,6 +66,15 @@ RUN mkdir -p /opt/kotlin-native && \
     chmod +x /usr/local/bin/jruby && \
     curl -fsSL "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-native-prebuilt/${KOTLIN_VERSION}/kotlin-native-prebuilt-${KOTLIN_VERSION}-linux-x86_64.tar.gz" \
         | tar -xz -C /opt/kotlin-native --strip-components=1
+
+ARG LUAJIT_COMMIT=b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+
+# Jammy's LuaJIT package crashes when tracing this renderer.
+RUN mkdir /tmp/luajit && \
+    curl -fsSL "https://codeload.github.com/LuaJIT/LuaJIT/tar.gz/${LUAJIT_COMMIT}" \
+        | tar -xz -C /tmp/luajit --strip-components=1 && \
+    make -C /tmp/luajit -j2 && make -C /tmp/luajit install && \
+    rm -rf /tmp/luajit
 
 WORKDIR /src
 COPY --from=dotnet-sdk /usr/share/dotnet /usr/share/dotnet

@@ -20,6 +20,8 @@ namespace Tools.Models
         public string Process { get; set; }
         [XmlAttribute(AttributeName = "Arguments")]
         public string Arguments { get; set; }
+        [XmlAttribute(AttributeName = "JavaToolOptions")]
+        public string JavaToolOptions { get; set; }
     }
 
     [XmlRoot(ElementName = "Platform")]

@@ -59,7 +59,7 @@ private enum class Material(val specular: Color, val roughness: Double) {
 
 private interface Thing {
     val material: Material
-    fun distance(ray: Ray): Double?
+    fun distance(ray: Ray): Double
     fun normal(position: Vector): Vector
 }
 
@@ -67,14 +67,14 @@ private class Sphere(private val center: Vector, radius: Double) : Thing {
     private val radiusSquared = radius * radius
     override val material = Material.Shiny
 
-    override fun distance(ray: Ray): Double? {
+    override fun distance(ray: Ray): Double {
         val offset = center - ray.start
         val projection = offset.dot(ray.direction)
-        if (projection < 0.0) return null
+        if (projection < 0.0) return Double.NaN
         val discriminant = radiusSquared - (offset.dot(offset) - projection * projection)
-        if (discriminant < 0.0) return null
+        if (discriminant < 0.0) return Double.NaN
         val distance = projection - sqrt(discriminant)
-        return if (distance == 0.0) null else distance
+        return if (distance == 0.0) Double.NaN else distance
     }
 
     override fun normal(position: Vector) = (position - center).unit()
@@ -83,9 +83,9 @@ private class Sphere(private val center: Vector, radius: Double) : Thing {
 private class Plane(private val normal: Vector, private val offset: Double) : Thing {
     override val material = Material.Checkerboard
 
-    override fun distance(ray: Ray): Double? {
+    override fun distance(ray: Ray): Double {
         val denominator = normal.dot(ray.direction)
-        return if (denominator > 0.0) null else (normal.dot(ray.start) + offset) / -denominator
+        return if (denominator > 0.0) Double.NaN else (normal.dot(ray.start) + offset) / -denominator
     }
 
     override fun normal(position: Vector) = normal
@@ -93,12 +93,12 @@ private class Plane(private val normal: Vector, private val offset: Double) : Th
 
 private class Scene {
     val camera = Camera(Vector(3.0, 2.0, 4.0), Vector(-1.0, 0.5, 0.0))
-    private val things = listOf(
+    private val things = arrayOf<Thing>(
         Plane(Vector(0.0, 1.0, 0.0), 0.0),
         Sphere(Vector(0.0, 1.0, -0.25), 1.0),
         Sphere(Vector(-1.0, 0.5, 1.5), 0.5),
     )
-    private val lights = listOf(
+    private val lights = arrayOf(
         Light(Vector(-2.0, 2.5, 0.0), Color(0.49, 0.07, 0.07)),
         Light(Vector(1.5, 2.5, 1.5), Color(0.07, 0.07, 0.49)),
         Light(Vector(1.5, 2.5, -1.5), Color(0.07, 0.49, 0.071)),
@@ -106,12 +106,23 @@ private class Scene {
     )
 
     private fun closestHit(ray: Ray): Hit? {
-        var closest: Hit? = null
+        var closest: Thing? = null
+        var closestDistance = Double.POSITIVE_INFINITY
         for (thing in things) {
-            val distance = thing.distance(ray) ?: continue
-            if (closest == null || distance <= closest.distance) closest = Hit(thing, distance)
+            val distance = thing.distance(ray)
+            if (distance <= closestDistance) {
+                closest = thing
+                closestDistance = distance
+            }
         }
-        return closest
+        return closest?.let { Hit(it, closestDistance) }
+    }
+
+    private fun isShadowed(ray: Ray, lightDistance: Double): Boolean {
+        for (thing in things) {
+            if (thing.distance(ray) <= lightDistance) return true
+        }
+        return false
     }
 
     fun trace(ray: Ray, depth: Int = 0): Color {
@@ -125,9 +136,9 @@ private class Scene {
         var color = black
         for (light in lights) {
             val offset = light.position - position
-            val direction = offset.unit()
-            val shadow = closestHit(Ray(position, direction))
-            if (shadow != null && shadow.distance <= offset.length()) continue
+            val lightDistance = offset.length()
+            val direction = offset * (1.0 / lightDistance)
+            if (isShadowed(Ray(position, direction), lightDistance)) continue
             val illumination = direction.dot(normal)
             val highlight = direction.dot(reflectionUnit)
             val diffuseLight = if (illumination > 0.0) light.color * illumination else black
