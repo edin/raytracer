@@ -3,6 +3,32 @@
     <!--
         Defaualt command should be single-threaded - it's only option for now
     -->
+    <Project Path="ocaml" Language="OCaml">
+        <Command Name="Default">
+            <Platform Name="Windows">
+                <Build Process="ocamlopt" Arguments="-O3 -I +unix unix.cmxa -o RayTracer.exe raytracer.ml" />
+                <Run Process=".\RayTracer.exe" />
+            </Platform>
+            <Platform Name="Linux">
+                <Build Process="ocamlopt" Arguments="-O3 -I +unix unix.cmxa -o RayTracer raytracer.ml" />
+                <Run Process="./RayTracer" />
+            </Platform>
+        </Command>
+    </Project>
+
+    <Project Path="dart" Language="Dart">
+        <Command Name="Default">
+            <Platform Name="Windows">
+                <Build Process="dart.exe" Arguments="compile exe RayTracer.dart -o RayTracer.exe" />
+                <Run Process=".\RayTracer.exe" />
+            </Platform>
+            <Platform Name="Linux">
+                <Build Process="dart" Arguments="compile exe RayTracer.dart -o RayTracer" />
+                <Run Process="./RayTracer" />
+            </Platform>
+        </Command>
+    </Project>
+
     <Project Path="freebasic" Language="FreeBASIC">
         <Command Name="Default">
             <Platform Name="Windows">
@@ -177,11 +203,11 @@
     <Project Path="c++" Language="C++">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Build Process="g++" Arguments="RayTracer.cpp -O2 -std=c++17 -s -o RayTracer.exe" />
+                <Build Process="g++" Arguments="RayTracer.cpp -O3 -std=c++17 -s -o RayTracer.exe" />
                 <Run Process="RayTracer.exe"/>
             </Platform>
             <Platform Name="Linux">
-                <Build Process="g++" Arguments="RayTracer.cpp -O2 -std=c++17 -s -flto=1 -o raytracer-cpp.exe" />
+                <Build Process="g++" Arguments="RayTracer.cpp -O3 -std=c++17 -s -flto=1 -o raytracer-cpp.exe" />
                 <Run Process="./raytracer-cpp.exe"/>
             </Platform>
         </Command>

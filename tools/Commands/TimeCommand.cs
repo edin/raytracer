@@ -523,6 +523,7 @@ namespace Tools.Commands
         private static bool UsesModernMingw(string process, string arguments)
         {
             return (process ?? "").Contains("cargo", StringComparison.OrdinalIgnoreCase) ||
+                (process ?? "").Equals("ocamlopt", StringComparison.OrdinalIgnoreCase) ||
                 (arguments ?? "").Contains("cargo", StringComparison.OrdinalIgnoreCase) ||
                 (process ?? "").Equals("v", StringComparison.OrdinalIgnoreCase) ||
                 (arguments ?? "").Contains(" v ", StringComparison.OrdinalIgnoreCase) ||

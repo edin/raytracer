@@ -43,6 +43,11 @@ __history/
 /ada/*.ali
 /ada/*.o
 /freebasic/RayTracer
+/dart/RayTracer
+/dart/.dart_tool/
+/ocaml/RayTracer
+/ocaml/*.cm[iox]
+/ocaml/*.o
 /haskel/*.hi
 /haskel/*.o
 /crystal/*.dll

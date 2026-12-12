@@ -1,4 +1,5 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS dotnet-sdk
+FROM dart:3.14.3 AS dart-sdk
 FROM mcr.microsoft.com/dotnet/runtime-deps:8.0-jammy
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -95,6 +96,15 @@ RUN mkdir -p /tmp/freebasic /usr/local/include/freebasic /usr/local/lib/freebasi
     cp -a /tmp/freebasic/inc/. /usr/local/include/freebasic/ && \
     cp -a /tmp/freebasic/lib/freebasic/. /usr/local/lib/freebasic/ && \
     rm -rf /tmp/freebasic
+
+COPY --from=dart-sdk /usr/lib/dart /usr/lib/dart
+ENV PATH="/usr/lib/dart/bin:${PATH}"
+
+RUN sed 's|http://|https://|g' /etc/apt/sources.list > /tmp/ocaml-sources.list && \
+    apt-get -o Dir::Etc::sourcelist=/tmp/ocaml-sources.list update && \
+    apt-get -o Dir::Etc::sourcelist=/tmp/ocaml-sources.list install -y --no-install-recommends ocaml && \
+    rm /tmp/ocaml-sources.list && \
+    rm -rf /var/lib/apt/lists/*
 
 ENTRYPOINT ["sh", "ray.sh"]
 CMD ["time-all"]
