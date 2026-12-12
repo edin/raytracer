@@ -3,6 +3,19 @@
     <!--
         Defaualt command should be single-threaded - it's only option for now
     -->
+    <Project Path="freebasic" Language="FreeBASIC">
+        <Command Name="Default">
+            <Platform Name="Windows">
+                <Build Process="fbc64" Arguments="RayTracer.bas -O 3 -x RayTracer.exe" />
+                <Run Process=".\RayTracer.exe" />
+            </Platform>
+            <Platform Name="Linux">
+                <Build Process="fbc" Arguments="RayTracer.bas -O 3 -x RayTracer" />
+                <Run Process="./RayTracer" />
+            </Platform>
+        </Command>
+    </Project>
+
     <Project Path="lua" Language="Lua">
         <Command Name="Default">
             <Platform Name="Any">

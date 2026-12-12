@@ -86,5 +86,15 @@ ENV PATH="/opt/crystal/crystal-${CRYSTAL_VERSION}/bin:${PATH}"
 RUN dotnet build tools/Tools.csproj && \
     kotlinc-native kotlin-native/RayTracer.kt -opt -o /tmp/kotlin-raytracer && rm /tmp/kotlin-raytracer.kexe
 
+ARG FREEBASIC_VERSION=1.10.1
+RUN mkdir -p /tmp/freebasic /usr/local/include/freebasic /usr/local/lib/freebasic && \
+    curl -fsSL "https://github.com/freebasic/fbc/releases/download/${FREEBASIC_VERSION}/FreeBASIC-${FREEBASIC_VERSION}-source-bootstrap.tar.xz" \
+        | tar -xJ -C /tmp/freebasic --strip-components=1 && \
+    make -C /tmp/freebasic -j4 bootstrap-minimal && \
+    install -m 755 /tmp/freebasic/bin/fbc /usr/local/bin/fbc && \
+    cp -a /tmp/freebasic/inc/. /usr/local/include/freebasic/ && \
+    cp -a /tmp/freebasic/lib/freebasic/. /usr/local/lib/freebasic/ && \
+    rm -rf /tmp/freebasic
+
 ENTRYPOINT ["sh", "ray.sh"]
 CMD ["time-all"]

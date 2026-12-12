@@ -42,6 +42,7 @@ __history/
 /scala/.scala-build/
 /ada/*.ali
 /ada/*.o
+/freebasic/RayTracer
 /haskel/*.hi
 /haskel/*.o
 /crystal/*.dll

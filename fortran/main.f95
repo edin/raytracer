@@ -526,10 +526,11 @@ contains
 end module
 
 program RayTracerProgram
+    use iso_fortran_env, only: int64, real64
     use ModRaytracer
     implicit none
 
-    real :: timeStart, timeEnd
+    integer(int64) :: timeStart, timeEnd, clockRate
     type(TScene)   :: scene
     type(TColorRGB), dimension(:), allocatable :: bitmap
     integer :: width, height, stride
@@ -564,7 +565,7 @@ program RayTracerProgram
     stride = width
     allocate(bitmap(width * height))
 
-    call cpu_time(timeStart)
+    call system_clock(timeStart, clockRate)
 
     allocate(scene%things(3))
     allocate(scene%lights(4))
@@ -586,10 +587,10 @@ program RayTracerProgram
     deallocate(scene%things)
     deallocate(scene%lights)
 
-    call cpu_time(timeEnd)
+    call system_clock(timeEnd)
 
     print '("render time_ms=",f0.4," width=",i0," height=",i0," output=""",a,"""")', &
-        (timeEnd - timeStart) * 1000, width, height, trim(output)
+        1000.0_real64 * real(timeEnd - timeStart, real64) / real(clockRate, real64), width, height, trim(output)
 
 
     call SaveRGBBitmap(bitmap, width, height, output)
