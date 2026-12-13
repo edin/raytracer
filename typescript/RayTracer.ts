@@ -1,5 +1,13 @@
 export {};
 
+declare function require(name: "fs"): {
+    writeFileSync(path: string, data: Uint8Array): void;
+};
+declare function require(name: "perf_hooks"): {
+    performance: { now(): number };
+};
+declare const process: { argv: string[] };
+
 const fs = require("fs");
 const { performance } = require('perf_hooks');
 

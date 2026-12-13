@@ -3,6 +3,15 @@
     <!--
         Defaualt command should be single-threaded - it's only option for now
     -->
+    <Project Path="mojo" Language="Mojo" SupportedPlatform="Linux">
+        <Command Name="Default">
+            <Platform Name="Linux">
+                <Build Process="mojo" Arguments="build -O3 RayTracer.mojo -o RayTracer" />
+                <Run Process="./RayTracer" />
+            </Platform>
+        </Command>
+    </Project>
+
     <Project Path="ocaml" Language="OCaml">
         <Command Name="Default">
             <Platform Name="Windows">
@@ -116,10 +125,12 @@
     <Project Path="typescript" Language="TypeScript">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Run Process="cmd" Arguments="/c ts-node RayTracer.ts" />
+                <Build Process="cmd" Arguments="/c tsc --target ES2020 --module commonjs --noEmitOnError --outDir bin RayTracer.ts" />
+                <Run Process="node" Arguments="bin/RayTracer.js" />
             </Platform>
             <Platform Name="Linux">
-                <Run Process="ts-node" Arguments="RayTracer.ts" />
+                <Build Process="tsc" Arguments="--target ES2020 --module commonjs --noEmitOnError --outDir bin RayTracer.ts" />
+                <Run Process="node" Arguments="bin/RayTracer.js" />
             </Platform>
         </Command>
     </Project>

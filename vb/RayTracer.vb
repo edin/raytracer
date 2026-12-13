@@ -262,26 +262,13 @@ Structure Ray
 
 End Structure
 
-Class Intersection
-    Public Thing As IThing
-    Public Ray As Ray
-    Public Dist As Double
-
-    Public Sub New(thing As IThing, ray As Ray, dist As Double)
-        Me.Thing = thing
-        Me.Ray = ray
-        Me.Dist = dist
-    End Sub
-
-End Class
-
 Structure SurfaceProperties
     Public Diffuse As Color
     Public Specular As Color
     Public Reflect As Double
-    Public Roughness As Double
+    Public Roughness As Integer
 
-    Public Sub New(diffuse As Color, specular As Color, reflect As Double, roughness As Double)
+    Public Sub New(diffuse As Color, specular As Color, reflect As Double, roughness As Integer)
         Me.Diffuse = diffuse
         Me.Specular = specular
         Me.Reflect = reflect
@@ -298,7 +285,7 @@ End Interface
 
 Interface IThing
 
-    Function Intersect(ByRef ray As Ray) As Intersection
+    Function Intersect(ByRef ray As Ray) As Double
 
     Function Normal(ByRef pos As Vector) As Vector
 
@@ -328,17 +315,17 @@ Class Sphere
         Me.Center = center
     End Sub
 
-    Public Function Intersect(ByRef ray As Ray) As Intersection Implements IThing.Intersect
+    Public Function Intersect(ByRef ray As Ray) As Double Implements IThing.Intersect
         Dim eo = (Me.Center - ray.Start)
         Dim v = eo.Dot(ray.Dir)
         If (v >= 0) Then
             Dim disc = Me.Radius2 - (eo.Dot(eo) - v * v)
             If (disc >= 0) Then
                 Dim dist = v - Math.Sqrt(disc)
-                Return New Intersection(Me, ray, dist)
+                Return dist
             End If
         End If
-        Return Nothing
+        Return Double.NaN
     End Function
 
     Public Function Normal(ByRef pos As Vector) As Vector Implements IThing.Normal
@@ -360,13 +347,13 @@ Class Plane
         Me.Surface = surface
     End Sub
 
-    Public Function Intersect(ByRef ray As Ray) As Intersection Implements IThing.Intersect
+    Public Function Intersect(ByRef ray As Ray) As Double Implements IThing.Intersect
         Dim denom = Me.Normal.Dot(ray.Dir)
         If (denom <= 0) Then
             Dim dist = (Me.Normal.Dot(ray.Start) + Me.Offset) / (-denom)
-            Return New Intersection(Me, ray, dist)
+            Return dist
         End If
-        Return Nothing
+        Return Double.NaN
     End Function
 
     Public Function GetNormal(ByRef pos As Vector) As Vector Implements IThing.Normal
@@ -428,40 +415,49 @@ Class RayTracerEngine
     Private ReadOnly MaxDepth As Integer = 5
     Private Scene As Scene
 
-    Private Function Intersections(ByRef ray As Ray) As Intersection
+    Private Function TraceRay(ByRef ray As Ray, depth As Integer) As Color
         Dim closest = Double.PositiveInfinity
-        Dim closestInter As Intersection = Nothing
+        Dim hit As IThing = Nothing
 
-        For i = 0 To Scene.Things.Count - 1
-            Dim inter = Scene.Things(i).Intersect(ray)
-            If (inter IsNot Nothing AndAlso inter.Dist < closest) Then
-                closestInter = inter
-                closest = inter.Dist
+        For Each thing In Scene.Things
+            Dim distance = thing.Intersect(ray)
+            If distance < closest Then
+                hit = thing
+                closest = distance
             End If
         Next
 
-        Return closestInter
+        If hit Is Nothing Then Return Color.Background
+        Return Shade(ray, hit, closest, depth)
     End Function
 
-    Private Function TraceRay(ByRef ray As Ray, depth As Integer) As Color
-        Dim isect As Intersection = Me.Intersections(ray)
-        If (isect Is Nothing) Then
-            Return Color.Background
-        End If
-        Return Me.Shade(isect, depth)
+    Private Function IsShadowed(ByRef ray As Ray, lightDistance As Double) As Boolean
+        For Each thing In Scene.Things
+            Dim distance = thing.Intersect(ray)
+            If distance < Double.PositiveInfinity AndAlso distance <= lightDistance Then Return True
+        Next
+        Return False
     End Function
 
-    Private Function Shade(isect As Intersection, depth As Integer) As Color
-        Dim d As Vector = isect.Ray.Dir
+    Private Shared Function PowerInt(value As Double, exponent As Integer) As Double
+        Dim result = 1.0
+        While exponent > 0
+            If (exponent And 1) <> 0 Then result *= value
+            value *= value
+            exponent >>= 1
+        End While
+        Return result
+    End Function
 
-        Dim pos = (isect.Dist * d) + isect.Ray.Start
-        Dim normal = isect.Thing.Normal(pos)
-        Dim reflectDir = d - (2 * normal.Dot(d) * normal)
-        Dim surface = isect.Thing.Surface.GetSurfaceProperties(pos)
+    Private Function Shade(ByRef ray As Ray, hit As IThing, distance As Double, depth As Integer) As Color
+        Dim direction = ray.Dir
+        Dim pos = distance * direction + ray.Start
+        Dim normal = hit.Normal(pos)
+        Dim reflectDir = direction - (2 * normal.Dot(direction) * normal)
+        Dim surface = hit.Surface.GetSurfaceProperties(pos)
 
         Dim naturalColor = Color.Background + Me.GetNaturalColor(surface, pos, normal, reflectDir)
         Dim reflectedColor = If(depth >= Me.MaxDepth, Color.Grey, Me.GetReflectionColor(surface, pos, reflectDir, depth))
-
         Return naturalColor + reflectedColor
     End Function
 
@@ -476,16 +472,17 @@ Class RayTracerEngine
         For i = 0 To Scene.Lights.Count - 1
             Dim light = Scene.Lights(i)
             Dim ldis = light.Pos - pos
-            Dim livec = ldis.Norm()
-            Dim neatIsect = Me.Intersections(New Ray(pos, livec))
-            Dim isInShadow = If(neatIsect IsNot Nothing, (neatIsect.Dist <= ldis.Length), False)
+            Dim lightDistance = ldis.Length()
+            Dim inverseLength = If(lightDistance = 0, Double.PositiveInfinity, 1.0 / lightDistance)
+            Dim livec = inverseLength * ldis
+            Dim shadowRay = New Ray(pos, livec)
 
-            If (Not isInShadow) Then
+            If Not IsShadowed(shadowRay, lightDistance) Then
                 Dim illum = livec.Dot(norm)
                 Dim specular = livec.Dot(reflectDir)
 
                 Dim lcolor = If((illum > 0), illum * light.Color, Color.DefaultColor)
-                Dim scolor = If(specular > 0, (Math.Pow(specular, surface.Roughness) * light.Color), Color.DefaultColor)
+                Dim scolor = If(specular > 0, (PowerInt(specular, surface.Roughness) * light.Color), Color.DefaultColor)
 
                 resultColor = resultColor + (surface.Diffuse * lcolor) + (surface.Specular * scolor)
             End If

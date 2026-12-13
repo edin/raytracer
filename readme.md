@@ -22,6 +22,8 @@ The Dart sample needs the Dart SDK on `PATH`. The runner uses `dart compile exe`
 
 The OCaml sample needs `ocamlopt` and its configured C toolchain on `PATH`.
 
+The Mojo sample runs on Linux, including Docker and WSL. The Windows suite skips it. Docker uses Mojo 1.2.0 and builds the CPU executable with `mojo build -O3`.
+
 ```cmd
 dotnet build tools\Tools.csproj
 ray check-all
@@ -32,7 +34,7 @@ ray imagediff csharp zig
 
 ## Results
 
-The table reports 500×500 benchmarks for all 33 samples on 12 December 2026 on Windows 11 Pro x64 with an AMD Ryzen 7 5700X. OCaml used compiler version 5.4.1. Dart used SDK 3.14.3. FreeBASIC used compiler version 1.10.1. The runner and .NET samples used .NET 10. The C#, F#, and Visual Basic Release builds disable tiered compilation so the JIT generates optimized code on the first call during these single-render runs.
+The table reports 500×500 benchmarks for all 33 Windows-supported samples on 13 December 2026 on Windows 11 Pro x64 with an AMD Ryzen 7 5700X. OCaml used compiler version 5.4.1. Dart used SDK 3.14.3. FreeBASIC used compiler version 1.10.1. The runner and .NET samples used .NET 10. The C#, F#, and Visual Basic Release builds disable tiered compilation so the JIT generates optimized code on the first call during these single-render runs.
 
 The PHP runner requests tracing JIT through OPcache. On Windows with PHP 8.0–8.4, load OPcache in the CLI `php.ini` with `zend_extension=php_opcache.dll` if it is not already loaded. PHP 8.5 includes OPcache in the executable.
 
@@ -52,41 +54,47 @@ Fortran used a high-resolution elapsed clock for render timing.
 
 C++ used `-O3`.
 
+The runner compiles TypeScript with `tsc` during the build step and times the emitted JavaScript with Node.js.
+
 | Sample | Render time | Process time | Peak memory |
 | --- | ---: | ---: | ---: |
 | C | 38 ms | 44 ms | 1.67 MB |
-| C++ | 51 ms | 57 ms | 1.77 MB |
-| Nim | 51 ms | 63 ms | 2.25 MB |
-| FreeBASIC | 55 ms | 63 ms | 5.81 MB |
-| Rust | 64 ms | 75 ms | 1.69 MB |
-| Odin | 64 ms | 72 ms | 6.09 MB |
-| Fortran | 72 ms | 103 ms | 2.13 MB |
-| Zig | 78 ms | 89 ms | 6.28 MB |
-| Crystal | 88 ms | 108 ms | 7.08 MB |
-| Dart | 98 ms | 116 ms | 11.78 MB |
-| Visual Basic | 98 ms | 179 ms | 25.2 MB |
-| V | 117 ms | 128 ms | 4.12 MB |
-| Ada | 127 ms | 157 ms | 1.91 MB |
-| OCaml | 128 ms | 143 ms | 7.36 MB |
-| Go | 136 ms | 173 ms | 29.7 MB |
-| Delphi / Free Pascal | 140 ms | 150 ms | 2.3 MB |
-| C# | 144 ms | 218 ms | 25.13 MB |
-| Java | 151 ms | 263 ms | 69.32 MB |
-| D | 166 ms | 177 ms | 8.06 MB |
-| LuaJIT | 180 ms | 191 ms | 4.1 MB |
-| Haskell | 183 ms | 207 ms | 34.37 MB |
-| Swift | 223 ms | 264 ms | 6.39 MB |
-| Kotlin/Native | 225 ms | 270 ms | 11.54 MB |
-| JavaScript | 248 ms | 293 ms | 22.74 MB |
-| Scala | 281 ms | 5503 ms | 349.93 MB |
-| Julia | 361 ms | 1077 ms | 1212.32 MB |
-| TypeScript | 381 ms | 1373 ms | 166.76 MB |
-| F# | 428 ms | 529 ms | 26.54 MB |
-| Lua | 2991 ms | 2999 ms | 3.67 MB |
-| PHP | 3936 ms | 4120 ms | 89.02 MB |
-| JRuby | 6144 ms | 8459 ms | 223.62 MB |
-| Ruby | 8877 ms | 9004 ms | 57.01 MB |
-| Python | 9798 ms | 9875 ms | 8.18 MB |
+| Nim | 40 ms | 51 ms | 2.29 MB |
+| D | 42 ms | 54 ms | 7.6 MB |
+| FreeBASIC | 43 ms | 49 ms | 5.8 MB |
+| Rust | 54 ms | 61 ms | 1.72 MB |
+| C++ | 54 ms | 61 ms | 1.77 MB |
+| Odin | 55 ms | 62 ms | 6.12 MB |
+| Fortran | 58 ms | 82 ms | 2.14 MB |
+| Visual Basic | 64 ms | 137 ms | 8.37 MB |
+| Crystal | 70 ms | 84 ms | 7.19 MB |
+| C# | 71 ms | 138 ms | 8.26 MB |
+| Zig | 77 ms | 85 ms | 6.41 MB |
+| Dart | 102 ms | 119 ms | 11.77 MB |
+| Ada | 118 ms | 147 ms | 1.9 MB |
+| V | 123 ms | 135 ms | 4.12 MB |
+| OCaml | 130 ms | 145 ms | 7.31 MB |
+| Go | 140 ms | 176 ms | 29.67 MB |
+| Delphi / Free Pascal | 141 ms | 146 ms | 2.32 MB |
+| Haskell | 147 ms | 169 ms | 34.4 MB |
+| Java | 159 ms | 262 ms | 72.85 MB |
+| LuaJIT | 184 ms | 195 ms | 4.12 MB |
+| Swift | 210 ms | 239 ms | 6.37 MB |
+| JavaScript | 243 ms | 291 ms | 23.28 MB |
+| Scala | 246 ms | 5428 ms | 357.61 MB |
+| Kotlin/Native | 336 ms | 393 ms | 11.53 MB |
+| Julia | 346 ms | 1074 ms | 1212.18 MB |
+| TypeScript | 382 ms | 430 ms | 25.49 MB |
+| F# | 427 ms | 527 ms | 26.52 MB |
+| Lua | 3048 ms | 3058 ms | 3.58 MB |
+| PHP | 3822 ms | 4010 ms | 88.09 MB |
+| JRuby | 6570 ms | 8999 ms | 209.09 MB |
+| Ruby | 8936 ms | 9053 ms | 56.91 MB |
+| Python | 9566 ms | 9647 ms | 8.28 MB |
+
+### Mojo in Docker
+
+Mojo matched both TypeScript reference images. At 500×500, it rendered in **37 ms** and took **48 ms** for the full process.
 
 ## Lines of code
 
@@ -96,10 +104,10 @@ Counts include blank lines, comments, and local helper units used by each render
 | --- | ---: |
 | Ada | 1084 |
 | C | 640 |
-| C# | 553 |
+| C# | 538 |
 | C++ | 496 |
 | Crystal | 300 |
-| D | 523 |
+| D | 508 |
 | Dart | 211 |
 | Delphi / Free Pascal | 773 |
 | F# | 322 |
@@ -114,6 +122,7 @@ Counts include blank lines, comments, and local helper units used by each render
 | Kotlin/Native | 223 |
 | Lua | 194 |
 | LuaJIT | 194 |
+| Mojo | 242 |
 | Nim | 410 |
 | OCaml | 175 |
 | Odin | 402 |
@@ -123,7 +132,7 @@ Counts include blank lines, comments, and local helper units used by each render
 | Rust | 643 |
 | Scala | 465 |
 | Swift | 431 |
-| TypeScript | 437 |
+| TypeScript | 445 |
 | V | 420 |
-| Visual Basic | 512 |
+| Visual Basic | 509 |
 | Zig | 520 |

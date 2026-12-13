@@ -34,6 +34,13 @@ namespace Tools.Commands
                 return;
             }
 
+            if (!SupportsCurrentPlatform(selectedProject))
+            {
+                Console.WriteLine($"Project '{name}' requires {selectedProject.SupportedPlatform}");
+                Environment.ExitCode = 1;
+                return;
+            }
+
             var command = selectedProject.Commands.FirstOrDefault(x => string.Compare(x.Name, "default", true) == 0);
             if (command == null)
             {
@@ -70,7 +77,7 @@ namespace Tools.Commands
 
             foreach (var project in document.Projects)
             {
-                if (skippedProjects.Contains(project.Path))
+                if (skippedProjects.Contains(project.Path) || !SupportsCurrentPlatform(project))
                 {
                     continue;
                 }
@@ -143,6 +150,10 @@ namespace Tools.Commands
                 Directory.SetCurrentDirectory(previousDirectory);
             }
         }
+
+        internal static bool SupportsCurrentPlatform(Project project) =>
+            string.IsNullOrWhiteSpace(project.SupportedPlatform) ||
+            string.Equals(project.SupportedPlatform, CurrentPlatformName(), StringComparison.OrdinalIgnoreCase);
 
         internal static Platform SelectPlatform(Command command)
         {
@@ -444,7 +455,6 @@ namespace Tools.Commands
         private static void ApplyBenchmarkEnvironment(ProcessStartInfo startInfo, string process, string arguments)
         {
             startInfo.Environment["GO111MODULE"] = "off";
-            startInfo.Environment["TS_NODE_COMPILER_OPTIONS"] = "{\"module\":\"CommonJS\"}";
             var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var cargoHome = Path.Combine(userProfile, "scoop", "persist", "rustup-gnu", ".cargo");
             var rustupHome = Path.Combine(userProfile, "scoop", "persist", "rustup-gnu", ".rustup");

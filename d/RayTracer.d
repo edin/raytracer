@@ -45,7 +45,7 @@ struct Vector
     Vector norm() const
     {
         const double magnitude = this.mag;
-        const double div = (mag == 0) ? double.infinity : 1.0 / magnitude;
+        const double div = (magnitude == 0) ? double.infinity : 1.0 / magnitude;
         return div * this;
     }
 
@@ -126,26 +126,12 @@ struct Ray
     Vector dir;
 }
 
-final class Intersection
-{
-    Thing thing;
-    Ray ray;
-    double dist;
-
-    this(Thing thing, Ray ray, double dist)
-    {
-        this.thing = thing;
-        this.ray = ray;
-        this.dist = dist;
-    }
-}
-
 struct SurfaceProperties
 {
     Color diffuse;
     Color specular;
     double reflect;
-    double roughness;
+    uint roughness;
 }
 
 interface Surface
@@ -155,7 +141,8 @@ interface Surface
 
 interface Thing
 {
-    Intersection intersect(ref const Ray ray);
+    // A NaN distance marks a miss.
+    double intersect(ref const Ray ray);
     Vector normal(ref Vector pos);
     Surface surface();
 }
@@ -184,7 +171,7 @@ final class Sphere : Thing
         return (pos - this.center).norm;
     }
 
-    public Intersection intersect(ref const Ray ray)
+    public double intersect(ref const Ray ray)
     {
         Vector eo = this.center - ray.start;
         const double v = eo.dot(ray.dir);
@@ -194,7 +181,7 @@ final class Sphere : Thing
             const double disc = this.radius2 - (eo.dot(eo) - v * v);
             dist = (disc >= 0) ? v - sqrt(disc) : dist;
         }
-        return (dist == 0) ? null : new Intersection(this, ray, dist);
+        return (dist == 0) ? double.nan : dist;
     }
 
     public Surface surface()
@@ -221,15 +208,15 @@ final class Plane : Thing
         return this.norm;
     }
 
-    public Intersection intersect(ref const Ray ray)
+    public double intersect(ref const Ray ray)
     {
         const double denom = norm.dot(ray.dir);
         if (denom <= 0)
         {
             const double dist = (norm.dot(ray.start) + offset) / (-denom);
-            return new Intersection(this, ray, dist);
+            return dist;
         }
-        return null;
+        return double.nan;
     }
 
     public Surface surface()
@@ -242,7 +229,7 @@ final class ShinySurface : Surface
 {
     public override SurfaceProperties getSurfaceProperties(ref Vector pos)
     {
-        return SurfaceProperties(Color.white, Color.grey, 0.7, 250.0);
+        return SurfaceProperties(Color.white, Color.grey, 0.7, 250);
     }
 }
 
@@ -254,7 +241,7 @@ final class CheckerboardSurface : Surface
         Color diffuse  = condition ? Color.white : Color.black;
         double reflect = condition ? 0.1 : 0.7;
 
-        return SurfaceProperties(diffuse, Color.white, reflect, 150.0);
+        return SurfaceProperties(diffuse, Color.white, reflect, 150);
     }
 }
 
@@ -286,86 +273,84 @@ final class Scene
     }
 }
 
+private double powerInt(double value, uint exponent)
+{
+    double result = 1.0;
+    while (exponent != 0)
+    {
+        if ((exponent & 1) != 0)
+            result *= value;
+        value *= value;
+        exponent >>= 1;
+    }
+    return result;
+}
+
 final class RayTracerEngine
 {
     private static const int maxDepth = 5;
     private Scene scene;
 
-    private Intersection intersections(ref Ray ray)
+    private Color traceRay(ref const Ray ray, int depth)
     {
         double closest = double.infinity;
-        Intersection closestInter = null;
-
+        Thing hit = null;
         foreach (thing; scene.things)
         {
-            auto inter = thing.intersect(ray);
-            if (inter !is null && inter.dist < closest)
+            const double distance = thing.intersect(ray);
+            if (distance < closest)
             {
-                closestInter = inter;
-                closest = inter.dist;
+                closest = distance;
+                hit = thing;
             }
         }
-        return closestInter;
+        return hit is null ? Color.background : shade(ray, hit, closest, depth);
     }
 
-    private Color traceRay(ref Ray ray, int depth)
+    private bool isShadowed(ref const Ray ray, double lightDistance)
     {
-        Intersection isect = intersections(ray);
-        return (isect is null) ? Color.background : this.shade(isect, depth);
+        foreach (thing; scene.things)
+        {
+            const double distance = thing.intersect(ray);
+            if (distance < double.infinity && distance <= lightDistance)
+                return true;
+        }
+        return false;
     }
 
-    private Color shade(Intersection isect, int depth)
+    private Color shade(ref const Ray ray, Thing hit, double distance, int depth)
     {
-        Vector d = isect.ray.dir;
-        Vector pos = isect.dist * d + isect.ray.start;
-        Vector normal = isect.thing.normal(pos);
+        Vector pos = distance * ray.dir + ray.start;
+        Vector normal = hit.normal(pos);
+        const Vector normalComponent = 2.0 * (normal.dot(ray.dir) * normal);
+        Vector reflected = ray.dir - normalComponent;
+        Vector reflectedUnit = reflected.norm();
+        const auto surface = hit.surface.getSurfaceProperties(pos);
+        Color result = Color.black;
 
-        const Vector vec = 2.0 * (normal.dot(d) * normal);
-        Vector reflectDir = (d - vec);
-        auto surface = isect.thing.surface.getSurfaceProperties(pos);
-
-        Color getReflectionColor()
+        foreach (light; scene.lights)
         {
-            Ray ray = Ray(pos, reflectDir);
-            return surface.reflect * traceRay(ray, depth + 1);
+            const Vector offset = light.pos - pos;
+            const double lightDistance = offset.mag();
+            const double inverseLength = lightDistance == 0 ? double.infinity : 1.0 / lightDistance;
+            Vector direction = inverseLength * offset;
+            Ray shadowRay = Ray(pos, direction);
+            if (isShadowed(shadowRay, lightDistance))
+                continue;
+
+            const double illumination = direction.dot(normal);
+            const double specular = direction.dot(reflectedUnit);
+            Color diffuse = illumination > 0 ? illumination * light.color : Color.defaultColor;
+            Color highlight = specular > 0 ? powerInt(specular, surface.roughness) * light.color : Color.defaultColor;
+            result = result + diffuse.times(surface.diffuse) + highlight.times(surface.specular);
         }
 
-        Color getNaturalColor()
-        {
-            Color resultColor = Color.black;
-            Vector rayDirNormal = reflectDir.norm();
-            Color colDiffuse = surface.diffuse;
-            Color colSpecular = surface.specular;
-            Ray ray = Ray(pos, Vector(0, 0, 0));
+        Color naturalColor = result + Color.background;
+        if (depth >= maxDepth)
+            return naturalColor + Color.grey;
 
-            void addLight(ref Light light)
-            {
-                const Vector ldis = light.pos - pos;
-                Vector livec = ldis.norm;
-                ray.dir = livec;
-
-                const auto neatIsect = intersections(ray);
-                const bool isInShadow = (neatIsect !is null) && (neatIsect.dist <= ldis.mag);
-
-                if (!isInShadow)
-                {
-                    const double illum = livec.dot(normal);
-                    const double specular = livec.dot(rayDirNormal);
-                    Color lcolor = (illum > 0) ? illum * light.color : Color.defaultColor;
-                    Color scolor = (specular > 0) ? pow(specular, surface.roughness) * light.color : Color.defaultColor;
-                    resultColor = resultColor + lcolor.times(colDiffuse) + scolor.times(colSpecular);
-                }
-            }
-            foreach (item; scene.lights)
-            {
-                addLight(item);
-            }
-            return resultColor;
-        }
-
-        Color naturalColor = getNaturalColor() + Color.background;
-        Color reflectedColor = (depth >= this.maxDepth) ? Color.grey : getReflectionColor();
-        return naturalColor + reflectedColor;
+        Ray reflectedRay = Ray(pos, reflected);
+        return naturalColor + surface.reflect * traceRay(reflectedRay, depth + 1);
     }
 
     public void render(Scene scene, Image image)

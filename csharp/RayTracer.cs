@@ -269,7 +269,7 @@ internal class Camera
     }
 }
 
-internal class Ray
+internal struct Ray
 {
     public Vector Start;
     public Vector Dir;
@@ -281,26 +281,12 @@ internal class Ray
     }
 }
 
-internal class Intersection
-{
-    public IThing Thing;
-    public Ray Ray;
-    public double Dist;
-
-    public Intersection(IThing thing, Ray ray, double dist)
-    {
-        Thing = thing;
-        Ray = ray;
-        Dist = dist;
-    }
-}
-
 internal struct SurfaceProperties
 {
     public Color Diffuse;
     public Color Specular;
     public double Reflect;
-    public double Roughness;
+    public int Roughness;
 }
 
 internal interface ISurface
@@ -310,7 +296,7 @@ internal interface ISurface
 
 internal interface IThing
 {
-    Intersection Intersect(Ray ray);
+    double Intersect(Ray ray);
 
     Vector Normal(Vector pos);
 
@@ -341,7 +327,7 @@ internal class Sphere : IThing
         m_Center = center;
     }
 
-    public Intersection Intersect(Ray ray)
+    public double Intersect(Ray ray)
     {
         var eo = (m_Center - ray.Start);
         var v = eo.Dot(ray.Dir);
@@ -356,7 +342,7 @@ internal class Sphere : IThing
             }
         }
 
-        return dist == 0.0 ? null : new Intersection(this, ray, dist);
+        return dist == 0.0 ? double.NaN : dist;
     }
 
     public Vector Normal(Vector pos) => (pos - m_Center).Norm();
@@ -376,16 +362,15 @@ internal class Plane : IThing
         Surface = surface;
     }
 
-    public Intersection Intersect(Ray ray)
+    public double Intersect(Ray ray)
     {
         var denom = m_Normal.Dot(ray.Dir);
         if (denom > 0)
         {
-            return null;
+            return double.NaN;
         }
 
-        var dist = (m_Normal.Dot(ray.Start) + m_Offset) / (-denom);
-        return new Intersection(this, ray, dist);
+        return (m_Normal.Dot(ray.Start) + m_Offset) / -denom;
     }
 
     public Vector Normal(Vector pos) => m_Normal;
@@ -458,78 +443,78 @@ internal class RayTracerEngine
     private const int maxDepth = 5;
     private Scene scene;
 
-    private Intersection Intersections(Ray ray)
-    {
-        var closest = double.PositiveInfinity;
-        Intersection closestInter = null;
-
-        for (int i = 0; i < scene.Things.Length; ++i)
-        {
-            var inter = scene.Things[i].Intersect(ray);
-            if (inter != null && inter.Dist < closest)
-            {
-                closestInter = inter;
-                closest = inter.Dist;
-            }
-        }
-
-        return closestInter;
-    }
-
     private Color TraceRay(Ray ray, int depth)
     {
-        var isect = Intersections(ray);
-        return isect != null ? Shade(isect, depth) : Color.Background;
+        var closest = double.PositiveInfinity;
+        IThing hit = null;
+        foreach (var thing in scene.Things)
+        {
+            var distance = thing.Intersect(ray);
+            if (distance < closest)
+            {
+                closest = distance;
+                hit = thing;
+            }
+        }
+
+        return hit == null ? Color.Background : Shade(ray, hit, closest, depth);
     }
 
-    private Color Shade(Intersection isect, int depth)
+    private bool IsShadowed(Ray ray, double lightDistance)
     {
-        Vector d = isect.Ray.Dir;
-
-        var pos = (isect.Dist * d) + isect.Ray.Start;
-        var normal = isect.Thing.Normal(pos);
-        var reflectDir = d - (2 * normal.Dot(d) * normal);
-
-        var surface = isect.Thing.Surface.GetSurfaceProperties(pos);
-        var naturalColor = Color.Background + GetNaturalColor();
-
-        var reflectedColor = depth >= maxDepth ? Color.Grey : GetReflectionColor();
-        return naturalColor + reflectedColor;
-
-        Color GetReflectionColor()
+        foreach (var thing in scene.Things)
         {
-            return surface.Reflect * TraceRay(new Ray(pos, reflectDir), depth + 1);
+            var distance = thing.Intersect(ray);
+            if (distance < double.PositiveInfinity && distance <= lightDistance)
+                return true;
+        }
+        return false;
+    }
+
+    private static double PowerInt(double value, int exponent)
+    {
+        var result = 1.0;
+        while (exponent > 0)
+        {
+            if ((exponent & 1) != 0)
+                result *= value;
+            value *= value;
+            exponent >>= 1;
+        }
+        return result;
+    }
+
+    private Color Shade(Ray ray, IThing hit, double distance, int depth)
+    {
+        var position = distance * ray.Dir + ray.Start;
+        var normal = hit.Normal(position);
+        var reflection = ray.Dir - (2 * normal.Dot(ray.Dir) * normal);
+        var reflectionUnit = reflection.Norm();
+        var surface = hit.Surface.GetSurfaceProperties(position);
+        var result = Color.Defaultcolor;
+
+        foreach (var light in scene.Lights)
+        {
+            var offset = light.Pos - position;
+            var lightDistance = offset.Length();
+            var inverseLength = lightDistance == 0 ? double.PositiveInfinity : 1.0 / lightDistance;
+            var direction = inverseLength * offset;
+            if (IsShadowed(new Ray(position, direction), lightDistance))
+                continue;
+
+            var illumination = direction.Dot(normal);
+            var diffuse = illumination > 0 ? illumination * light.Color : Color.Defaultcolor;
+            var specular = direction.Dot(reflectionUnit);
+            var highlight = specular > 0
+                ? PowerInt(specular, surface.Roughness) * light.Color
+                : Color.Defaultcolor;
+            result = result + (surface.Diffuse * diffuse) + (surface.Specular * highlight);
         }
 
-        Color GetNaturalColor()
-        {
-            var result = Color.Defaultcolor;
-            for (int i = 0; i < scene.Lights.Length; ++i)
-            {
-                result = AddLight(result, scene.Lights[i]);
-            }
-            return result;
-        }
-
-        Color AddLight(Color col, Light light)
-        {
-            var ldis = light.Pos - pos;
-            var livec = ldis.Norm();
-            var neatIsect = Intersections(new Ray(pos, livec));
-
-            var isInShadow = (neatIsect != null) && (neatIsect.Dist <= ldis.Length());
-            if (isInShadow)
-            {
-                return col;
-            }
-            var illum = livec.Dot(normal);
-            var lcolor = (illum > 0) ? illum * light.Color : Color.Defaultcolor;
-
-            var specular = livec.Dot(reflectDir.Norm());
-            var scolor = specular > 0 ? (Math.Pow(specular, surface.Roughness) * light.Color) : Color.Defaultcolor;
-
-            return col + (surface.Diffuse * lcolor) + (surface.Specular * scolor);
-        }
+        var reflected = depth >= maxDepth
+            ? Color.Grey
+            : surface.Reflect * TraceRay(new Ray(position, reflection), depth + 1);
+        return (Color.Background + result) + reflected;
     }
 
     public void Render(Scene scene, Image image)

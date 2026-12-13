@@ -28,10 +28,18 @@ namespace Tools.Commands
             var references = new[] { square, wide };
             var temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"ray-check-{Guid.NewGuid():N}"));
             var passed = 0;
+            var checkedProjects = 0;
             try
             {
                 foreach (var project in projects)
                 {
+                    if (!TimeCommand.SupportsCurrentPlatform(project))
+                    {
+                        Console.WriteLine($"SKIP {project.Path} (requires {project.SupportedPlatform})");
+                        continue;
+                    }
+                    checkedProjects++;
+
                     string buildProcess = null;
                     try
                     {
@@ -90,8 +98,8 @@ namespace Tools.Commands
             {
                 temp.Delete(true);
             }
-            var total = projects.Count * references.Length;
-            Console.WriteLine($"{passed}/{total} pixel checks passed across {projects.Count} samples.");
+            var total = checkedProjects * references.Length;
+            Console.WriteLine($"{passed}/{total} pixel checks passed across {checkedProjects} samples.");
             Environment.ExitCode = passed == total ? 0 : 1;
         }
 

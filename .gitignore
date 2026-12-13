@@ -48,6 +48,7 @@ __history/
 /ocaml/RayTracer
 /ocaml/*.cm[iox]
 /ocaml/*.o
+/mojo/RayTracer
 /haskel/*.hi
 /haskel/*.o
 /crystal/*.dll

@@ -57,6 +57,8 @@ namespace Tools.Models
         public string Path { get; set; }
         [XmlAttribute(AttributeName = "Language")]
         public string Language { get; set; }
+        [XmlAttribute(AttributeName = "SupportedPlatform")]
+        public string SupportedPlatform { get; set; }
     }
 
     [XmlRoot(ElementName = "Projects")]

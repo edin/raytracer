@@ -16,7 +16,6 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ENV PATH="/opt/node/bin:/opt/julia/bin:/opt/zig:/opt/vlang:/opt/nim/bin:/opt/crystal/bin:/opt/swift/usr/bin:/opt/odin:/usr/share/dotnet:${PATH}" \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
-    TS_NODE_TRANSPILE_ONLY=true \
     COURSIER_REPOSITORIES=https://repo.maven.apache.org/maven2 \
     CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
 
@@ -34,7 +33,7 @@ RUN apt-get update && \
 RUN mkdir -p /opt/{node,julia,zig,nim,crystal,swift,odin} && \
     curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
         | tar -xJ -C /opt/node --strip-components=1 && \
-    npm install -g typescript@5.9.3 ts-node@10.9.2 @types/node@22
+    npm install -g typescript@5.9.3
 
 RUN curl -fsSL "https://julialang-s3.julialang.org/bin/linux/x64/${JULIA_VERSION%.*}/julia-${JULIA_VERSION}-linux-x86_64.tar.gz" \
         | tar -xz -C /opt/julia --strip-components=1 && \
@@ -105,6 +104,13 @@ RUN sed 's|http://|https://|g' /etc/apt/sources.list > /tmp/ocaml-sources.list &
     apt-get -o Dir::Etc::sourcelist=/tmp/ocaml-sources.list install -y --no-install-recommends ocaml && \
     rm /tmp/ocaml-sources.list && \
     rm -rf /var/lib/apt/lists/*
+
+ARG MOJO_VERSION=1.2.0
+RUN curl -fsSL https://astral.sh/uv/0.11.28/install.sh | env UV_UNMANAGED_INSTALL=/tmp/uv sh && \
+    /tmp/uv/uv venv --python /usr/bin/python3 /opt/mojo && \
+    /tmp/uv/uv --no-cache pip install --python /opt/mojo/bin/python "mojo==${MOJO_VERSION}" && \
+    rm -rf /tmp/uv
+ENV PATH="/opt/mojo/bin:${PATH}"
 
 ENTRYPOINT ["sh", "ray.sh"]
 CMD ["time-all"]
