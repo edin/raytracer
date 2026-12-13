@@ -12,6 +12,15 @@
         </Command>
     </Project>
 
+    <Project Path="cx" Language="CX (experimental)" SupportedPlatform="Windows">
+        <Command Name="Default">
+            <Platform Name="Windows">
+                <Build Process="cmd" Arguments="/c build.cmd" />
+                <Run Process="RayTracer.exe" />
+            </Platform>
+        </Command>
+    </Project>
+
     <Project Path="ocaml" Language="OCaml">
         <Command Name="Default">
             <Platform Name="Windows">

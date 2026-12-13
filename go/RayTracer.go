@@ -1,14 +1,13 @@
 package main
 
-import "fmt"
-import "time"
-import "math"
-import "image"
-import "image/color"
-import "image/png"
-import "bufio"
-import "os"
-import "strconv"
+import (
+	"encoding/binary"
+	"fmt"
+	"math"
+	"os"
+	"strconv"
+	"time"
+)
 
 type Vector struct {
 	x float64
@@ -27,22 +26,11 @@ type Ray struct {
 	dir   Vector
 }
 
-type Intersection struct {
-	thing Thing
-	ray   *Ray
-	dist  float64
-}
-
 type Colors struct {
-	white        Color
-	grey         Color
-	black        Color
-	background   Color
-	defaultColor Color
-}
-
-func (isect *Intersection) isNull() bool {
-	return isect.ray == nil
+	white      Color
+	grey       Color
+	black      Color
+	background Color
 }
 
 func (v Vector) mul(k float64) Vector {
@@ -91,10 +79,6 @@ func (c Color) add(color Color) Color {
 	return Color{c.r + color.r, c.g + color.g, c.b + color.b}
 }
 
-func (c Color) toDrawingColor() color.Color {
-	return color.RGBA{legalize(c.r), legalize(c.g), legalize(c.b), 255}
-}
-
 func (c Color) times(color Color) Color {
 	return Color{c.r * color.r, c.g * color.g, c.b * color.b}
 }
@@ -116,7 +100,6 @@ func init() {
 	gColors.grey = Color{0.5, 0.5, 0.5}
 	gColors.black = Color{0.0, 0.0, 0.0}
 	gColors.background = gColors.black
-	gColors.defaultColor = gColors.black
 }
 
 func main() {
@@ -125,23 +108,52 @@ func main() {
 
 	width := options.width
 	height := options.height
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	bitmap, err := newBitmap(width, height)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 
 	var scene = CreateDefaultScene()
 	var rayTracer = RayTracerEngine{maxDepth: 5, scene: scene}
 
-	rayTracer.render(img, width, height)
+	rayTracer.render(bitmap[bitmapHeaderSize:], width, height)
 
 	elapsed := time.Since(start)
 
-	var file, _ = os.Create(options.output)
-	var writer = bufio.NewWriter(file)
-
-	png.Encode(writer, img)
-
-	writer.Flush()
+	if err := os.WriteFile(options.output, bitmap, 0666); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 
 	fmt.Printf("render time_ms=%.4f width=%d height=%d output=\"%s\"\n", float64(elapsed.Nanoseconds())/1000000.0, width, height, options.output)
+}
+
+const bitmapHeaderSize = 54
+
+func newBitmap(width, height int) ([]byte, error) {
+	// The BMP file length is unsigned 32-bit; the dimensions are signed 32-bit.
+	maxSize := int64(math.MaxUint32)
+	if maxInt := int64(^uint(0) >> 1); maxInt < maxSize {
+		maxSize = maxInt
+	}
+	if width <= 0 || height <= 0 || width > math.MaxInt32 || height > math.MaxInt32 ||
+		int64(width) > (maxSize-bitmapHeaderSize)/4/int64(height) {
+		return nil, fmt.Errorf("invalid BMP dimensions %dx%d", width, height)
+	}
+
+	pixelSize := width * height * 4
+	bitmap := make([]byte, bitmapHeaderSize+pixelSize)
+	copy(bitmap, "BM")
+	binary.LittleEndian.PutUint32(bitmap[2:], uint32(len(bitmap)))
+	binary.LittleEndian.PutUint32(bitmap[10:], bitmapHeaderSize)
+	binary.LittleEndian.PutUint32(bitmap[14:], 40)
+	binary.LittleEndian.PutUint32(bitmap[18:], uint32(width))
+	binary.LittleEndian.PutUint32(bitmap[22:], uint32(-int32(height))) // Top-down rows.
+	binary.LittleEndian.PutUint16(bitmap[26:], 1)
+	binary.LittleEndian.PutUint16(bitmap[28:], 32)
+	binary.LittleEndian.PutUint32(bitmap[34:], uint32(pixelSize))
+	return bitmap, nil
 }
 
 type BenchmarkOptions struct {
@@ -151,7 +163,7 @@ type BenchmarkOptions struct {
 }
 
 func parseBenchmarkOptions() BenchmarkOptions {
-	options := BenchmarkOptions{width: 500, height: 500, output: "go-raytracer.png"}
+	options := BenchmarkOptions{width: 500, height: 500, output: "go-raytracer.bmp"}
 	args := os.Args[1:]
 
 	for i := 0; i < len(args); i++ {
@@ -215,7 +227,7 @@ type Surface interface {
 }
 
 type Thing interface {
-	intersect(ray *Ray) Intersection
+	intersectionDistance(ray Ray) float64
 	normal(pos *Vector) Vector
 	surface() Surface
 }
@@ -259,9 +271,7 @@ func (sphere *Sphere) normal(pos *Vector) Vector {
 	return diff.norm()
 }
 
-func (sphere *Sphere) intersect(ray *Ray) Intersection {
-	var result Intersection
-
+func (sphere *Sphere) intersectionDistance(ray Ray) float64 {
 	var eo = sphere.center.sub(ray.start)
 	var v = eo.dot(ray.dir)
 	var dist float64
@@ -274,10 +284,9 @@ func (sphere *Sphere) intersect(ray *Ray) Intersection {
 	}
 
 	if dist == 0 {
-		return result
+		return math.Inf(1)
 	}
-	result = Intersection{sphere, ray, dist}
-	return result
+	return dist
 }
 
 func (sphere *Sphere) surface() Surface {
@@ -294,17 +303,12 @@ func (plane *Plane) normal(pos *Vector) Vector {
 	return plane.norm
 }
 
-func (plane *Plane) intersect(ray *Ray) Intersection {
-	var result Intersection
-
+func (plane *Plane) intersectionDistance(ray Ray) float64 {
 	var denom = plane.norm.dot(ray.dir)
 	if denom > 0 {
-		return result
+		return math.Inf(1)
 	}
-	var dist = (plane.norm.dot(ray.start) + plane.offset) / (-denom)
-
-	result = Intersection{plane, ray, dist}
-	return result
+	return (plane.norm.dot(ray.start) + plane.offset) / (-denom)
 }
 
 func CreatePlane(norm Vector, offset float64, surface Surface) *Plane {
@@ -412,41 +416,36 @@ type RayTracerEngine struct {
 	scene    *DefaultScene
 }
 
-func (rayTracer *RayTracerEngine) intersections(ray *Ray) Intersection {
-	var closest = math.Inf(1)
-	var closestInter Intersection
-
+func (rayTracer *RayTracerEngine) traceRay(ray Ray, depth int) Color {
+	closest := math.Inf(1)
+	var hit Thing
 	for _, thing := range rayTracer.scene.Things() {
-		var inter = thing.intersect(ray)
-		if !inter.isNull() && inter.dist < closest {
-			closestInter = inter
-			closest = inter.dist
+		distance := thing.intersectionDistance(ray)
+		if distance < closest {
+			closest = distance
+			hit = thing
 		}
 	}
-	return closestInter
-}
-
-func (rayTracer *RayTracerEngine) testRay(ray *Ray) float64 {
-	var isect = rayTracer.intersections(ray)
-	if !isect.isNull() {
-		return isect.dist
-	}
-	return math.NaN()
-}
-
-func (rayTracer *RayTracerEngine) traceRay(ray *Ray, depth int) Color {
-	var isect = rayTracer.intersections(ray)
-	if isect.isNull() {
+	if hit == nil {
 		return gColors.background
 	}
-	return rayTracer.shade(isect, depth)
+	return rayTracer.shade(hit, ray, closest, depth)
 }
 
-func (rayTracer *RayTracerEngine) shade(isect Intersection, depth int) Color {
-	var d = isect.ray.dir
-	var pos = d.mul(isect.dist)
-	pos = pos.add(isect.ray.start)
-	var normal = isect.thing.normal(&pos)
+func (rayTracer *RayTracerEngine) isShadowed(ray Ray, lightDistance float64) bool {
+	for _, thing := range rayTracer.scene.Things() {
+		distance := thing.intersectionDistance(ray)
+		if distance <= lightDistance && distance < math.Inf(1) {
+			return true
+		}
+	}
+	return false
+}
+
+func (rayTracer *RayTracerEngine) shade(thing Thing, ray Ray, distance float64, depth int) Color {
+	d := ray.dir
+	pos := d.mul(distance).add(ray.start)
+	normal := thing.normal(&pos)
 
 	var normalDotD = normal.dot(d)
 	var vec = normal.mul(normalDotD)
@@ -454,13 +453,13 @@ func (rayTracer *RayTracerEngine) shade(isect Intersection, depth int) Color {
 
 	var reflectDir = d.sub(vec)
 
-	var naturalColor = rayTracer.getNaturalColor(isect.thing, &pos, &normal, &reflectDir)
+	var naturalColor = rayTracer.getNaturalColor(thing, &pos, &normal, &reflectDir)
 	naturalColor = naturalColor.add(gColors.background)
 
 	getReflectionColor := func() Color {
 		var ray = Ray{pos, reflectDir}
-		var reflect = isect.thing.surface().reflect(&pos)
-		var color = rayTracer.traceRay(&ray, depth+1)
+		var reflect = thing.surface().reflect(&pos)
+		var color = rayTracer.traceRay(ray, depth+1)
 		color = color.scale(reflect)
 		return color
 	}
@@ -483,50 +482,30 @@ func (rayTracer *RayTracerEngine) getNaturalColor(thing Thing, pos *Vector, norm
 	var colDiffuse = surface.diffuse(pos)
 	var colSpecular = surface.specular(pos)
 
-	var lcolor Color
-	var scolor Color
-
-	var ray Ray
-	ray.start = *pos
-
-	addLight := func(light *Light) {
-		var ldis = light.pos.sub(*pos)
-		var livec = ldis.norm()
-
-		var neatIsect = rayTracer.testRay(&Ray{*pos, livec})
-		var isInShadow bool
-		if math.IsNaN(neatIsect) {
-			isInShadow = false
-		} else {
-			isInShadow = neatIsect <= ldis.mag()
-		}
-
-		if isInShadow {
-			return
-		}
-
-		var illum = livec.dot(*norm)
-		var specular = livec.dot(rayDirNormal)
-
-		lcolor = gColors.defaultColor
-		scolor = gColors.defaultColor
-
-		if illum > 0 {
-			lcolor = light.color.scale(illum)
-		}
-		if specular > 0 {
-			scolor = light.color.scale(math.Pow(specular, surface.roughness()))
-		}
-
-		var diffuseColor = lcolor.times(colDiffuse)
-		var specularColor = scolor.times(colSpecular)
-
-		resultColor = resultColor.add(diffuseColor)
-		resultColor = resultColor.add(specularColor)
-	}
-
+	hasDiffuse := colDiffuse.r != 0 || colDiffuse.g != 0 || colDiffuse.b != 0
 	for _, light := range rayTracer.scene.Lights() {
-		addLight(&light)
+		offset := light.pos.sub(*pos)
+		lightDistance := offset.mag()
+		inverseLength := math.Inf(1)
+		if lightDistance != 0 {
+			inverseLength = 1 / lightDistance
+		}
+		direction := offset.mul(inverseLength)
+		illumination := direction.dot(*norm)
+		specular := direction.dot(rayDirNormal)
+		lit := hasDiffuse && illumination > 0
+		shiny := specular > 0
+		if (!lit && !shiny) || rayTracer.isShadowed(Ray{*pos, direction}, lightDistance) {
+			continue
+		}
+
+		if lit {
+			resultColor = resultColor.add(light.color.scale(illumination).times(colDiffuse))
+		}
+		if shiny {
+			highlight := light.color.scale(math.Pow(specular, surface.roughness()))
+			resultColor = resultColor.add(highlight.times(colSpecular))
+		}
 	}
 
 	return resultColor
@@ -546,7 +525,7 @@ func (rayTracer *RayTracerEngine) getPoint(x int, y int, camera Camera, screenWi
 	return z
 }
 
-func (rayTracer *RayTracerEngine) render(img *image.RGBA, w int, h int) {
+func (rayTracer *RayTracerEngine) render(pixels []byte, w int, h int) {
 	var camera = rayTracer.scene.Camera()
 	var ray Ray
 	ray.start = camera.pos
@@ -555,8 +534,12 @@ func (rayTracer *RayTracerEngine) render(img *image.RGBA, w int, h int) {
 		for x := 0; x < w; x++ {
 			var dir = rayTracer.getPoint(x, y, camera, w, h)
 			ray.dir = dir
-			color := rayTracer.traceRay(&ray, 0)
-			img.Set(x, y, color.toDrawingColor())
+			color := rayTracer.traceRay(ray, 0)
+			offset := (y*w + x) * 4
+			pixels[offset] = legalize(color.b)
+			pixels[offset+1] = legalize(color.g)
+			pixels[offset+2] = legalize(color.r)
+			pixels[offset+3] = 255
 		}
 	}
 }

@@ -71,7 +71,7 @@ type
 
   Thing = class(TObject)
   public
-    function Intersect(const Ray: Ray): Intersection; virtual; abstract;
+    function IntersectionDistance(const Ray: Ray): Double; virtual; abstract;
     function Normal(const pos: Vector): Vector; virtual; abstract;
     function Surface: Surface; virtual; abstract;
   end;
@@ -81,7 +81,7 @@ type
     function Diffuse(const pos: Vector): Color; virtual; abstract;
     function Specular(const pos: Vector): Color; virtual; abstract;
     function Reflect(const pos: Vector): Double; virtual; abstract;
-    function Roughness: Double; virtual; abstract;
+    function Roughness: Integer; virtual; abstract;
   end;
 
   ShinySurface = class(Surface)
@@ -89,7 +89,7 @@ type
     function Diffuse(const pos: Vector): Color; override;
     function Specular(const pos: Vector): Color; override;
     function Reflect(const pos: Vector): Double; override;
-    function Roughness: Double; override;
+    function Roughness: Integer; override;
   end;
 
   CheckerboardSurface = class(Surface)
@@ -97,7 +97,7 @@ type
     function Diffuse(const pos: Vector): Color; override;
     function Specular(const pos: Vector): Color; override;
     function Reflect(const pos: Vector): Double; override;
-    function Roughness: Double; override;
+    function Roughness: Integer; override;
   end;
 
   Light = record
@@ -118,6 +118,7 @@ type
   private
     MaxDepth: Integer;
     Scene: Scene;
+    function IsShadowed(const Ray: Ray; lightDistance: Double): Boolean;
   public
     constructor Create;
     function Intersections(const Ray: Ray): Intersection;
@@ -135,7 +136,7 @@ type
     center: Vector;
     _surface: Surface;
   public
-    function Intersect(const Ray: Ray): Intersection; override;
+    function IntersectionDistance(const Ray: Ray): Double; override;
     function Normal(const pos: Vector): Vector; override;
     function Surface: Surface; override;
     constructor Create(center: Vector; radius: Double; Surface: Surface);
@@ -147,7 +148,7 @@ type
     offset: Double;
     _surface: Surface;
   public
-    function Intersect(const Ray: Ray): Intersection; override;
+    function IntersectionDistance(const Ray: Ray): Double; override;
     function Normal(const pos: Vector): Vector; override;
     function Surface: Surface; override;
     constructor Create(norm: Vector; offset: Double; Surface: Surface);
@@ -317,7 +318,7 @@ begin
   Self._surface := Surface;
 end;
 
-function Sphere.Intersect(const Ray: Ray): Intersection;
+function Sphere.IntersectionDistance(const Ray: Ray): Double;
 var
   eo: Vector;
   v, dist, disc: Double;
@@ -336,11 +337,9 @@ begin
   end;
 
   if (dist = 0) then
-    Result := Intersection.Invalid()
+    Result := MaxInt
   else
-  begin
-    Result := Intersection.Create(Self, Ray, dist);
-  end;
+    Result := dist;
 end;
 
 function Sphere.Normal(const pos: Vector): Vector;
@@ -364,7 +363,7 @@ begin
   Result := 0.7;
 end;
 
-function ShinySurface.Roughness: Double;
+function ShinySurface.Roughness: Integer;
 begin
   Result := 250;
 end;
@@ -391,9 +390,9 @@ begin
     Result := 0.7;
 end;
 
-function CheckerboardSurface.Roughness: Double;
+function CheckerboardSurface.Roughness: Integer;
 begin
-  Result := 150.0;
+  Result := 150;
 end;
 
 function CheckerboardSurface.Specular(const pos: Vector): Color;
@@ -410,20 +409,15 @@ begin
   Self._surface := Surface;
 end;
 
-function Plane.Intersect(const Ray: Ray): Intersection;
+function Plane.IntersectionDistance(const Ray: Ray): Double;
 var
-  dist, denom: Double;
+  denom: Double;
 begin
   denom := Self.norm.Dot(Ray.Dir);
-  if (denom > 0) then
-  begin
-    Result := Intersection.Invalid();
-  end
+  if denom > 0 then
+    Result := MaxInt
   else
-  begin
-    dist := (norm.Dot(Ray.Start) + offset) / (-denom);
-    Result := Intersection.Create(Self, Ray, dist);
-  end;
+    Result := (norm.Dot(Ray.Start) + offset) / (-denom);
 end;
 
 function Plane.Normal(const pos: Vector): Vector;
@@ -442,52 +436,67 @@ begin
   Self.MaxDepth := 5;
 end;
 
+function RayTracerEngine.IsShadowed(const Ray: Ray;
+  lightDistance: Double): Boolean;
+var
+  item: Thing;
+  distance: Double;
+begin
+  for item in Scene.things do
+  begin
+    distance := item.IntersectionDistance(Ray);
+    if (distance < MaxInt) and (distance <= lightDistance) then
+      Exit(True);
+  end;
+  Result := False;
+end;
+
 function RayTracerEngine.GetNaturalColor(Thing: Thing;
   const pos, norm, rd: Vector): Color;
 var
   diffuseColor, specularColor: Color;
-  ldis, livec: Vector;
-  testRay: Ray;
-  neatIsect: Intersection;
-  inShadow: boolean;
-  illum, specular: Double;
-  lcolor, scolor: Color;
+  offset, direction, reflectionUnit: Vector;
+  shadowRay: Ray;
+  lightDistance, inverseLength, illumination, specular: Double;
+  roughness: Integer;
+  hasDiffuse, lit, shiny: Boolean;
   item: Light;
-  roughness: Double;
+  material: Surface;
 begin
   Result := Color.DefaultColor;
-  diffuseColor := Thing.Surface.Diffuse(pos);
-  specularColor := Thing.Surface.Specular(pos);
-  roughness := Thing.Surface.Roughness;
-  testRay.Start := pos;
+  material := Thing.Surface;
+  diffuseColor := material.Diffuse(pos);
+  specularColor := material.Specular(pos);
+  roughness := material.Roughness;
+  reflectionUnit := rd.Norm;
+  hasDiffuse := (diffuseColor.r <> 0) or (diffuseColor.g <> 0) or
+    (diffuseColor.b <> 0);
+  shadowRay.Start := pos;
 
   for item in Scene.lights do
   begin
-    ldis := item.Pos - pos;
-    livec := ldis.Norm;
+    offset := item.Pos - pos;
+    lightDistance := offset.Length;
+    if lightDistance = 0 then
+      inverseLength := MaxDouble
+    else
+      inverseLength := 1.0 / lightDistance;
+    direction := inverseLength * offset;
+    illumination := direction.Dot(norm);
+    specular := direction.Dot(reflectionUnit);
+    lit := hasDiffuse and (illumination > 0);
+    shiny := specular > 0;
+    if not (lit or shiny) then
+      Continue;
 
-    testRay.Dir := livec;
-    neatIsect := Self.Intersections(testRay);
+    shadowRay.Dir := direction;
+    if IsShadowed(shadowRay, lightDistance) then
+      Continue;
 
-    inShadow := neatIsect.IsValid() and (neatIsect.Dist <= ldis.Length());
-
-    if not inShadow then
-    begin
-      illum := livec.Dot(norm);
-      specular := livec.Dot(rd.Norm);
-
-      if illum > 0 then
-        lcolor := illum * item.Color
-      else
-        lcolor := Color.DefaultColor;
-
-      if specular > 0 then
-        scolor := Math.Power(specular, roughness) * item.Color
-      else
-        scolor := Color.DefaultColor;
-
-      Result := Result + (diffuseColor * lcolor) + (specularColor * scolor);
-    end;
+    if lit then
+      Result := Result + diffuseColor * (illumination * item.Color);
+    if shiny then
+      Result := Result + specularColor * (Math.IntPower(specular, roughness) * item.Color);
   end;
 end;
 
@@ -502,23 +511,24 @@ end;
 
 function RayTracerEngine.Intersections(const Ray: Ray): Intersection;
 var
-  closest: Double;
-  inter, closestInter: Intersection;
-  i: Integer;
+  distance, closest: Double;
+  item, hit: Thing;
 begin
   closest := MaxInt;
-  closestInter := Intersection.Invalid();
-
-  for i := 0 to High(Scene.things) do
+  hit := nil;
+  for item in Scene.things do
   begin
-    inter := Scene.things[i].Intersect(Ray);
-    if (inter.IsValid()) and (inter.Dist < closest) then
+    distance := item.IntersectionDistance(Ray);
+    if distance < closest then
     begin
-      closestInter := inter;
-      closest := inter.Dist;
+      closest := distance;
+      hit := item;
     end;
   end;
-  Result := closestInter;
+  if hit = nil then
+    Result := Intersection.Invalid()
+  else
+    Result := Intersection.Create(hit, Ray, closest);
 end;
 
 procedure RayTracerEngine.Render(Scene: Scene; img: TBitmap);

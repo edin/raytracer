@@ -22,6 +22,8 @@ The Dart sample needs the Dart SDK on `PATH`. The runner uses `dart compile exe`
 
 The OCaml sample needs `ocamlopt` and its configured C toolchain on `PATH`.
 
+The experimental CX sample runs on Windows and needs GCC plus a CX compiler with tagged-union method support. Put `cx` on `PATH` or set `RAY_CX` to the compiler executable.
+
 The Mojo sample runs on Linux, including Docker and WSL. The Windows suite skips it. Docker uses Mojo 1.2.0 and builds the CPU executable with `mojo build -O3`.
 
 ```cmd
@@ -34,7 +36,7 @@ ray imagediff csharp zig
 
 ## Results
 
-The table reports 500×500 benchmarks for 34 samples. The Windows results use Windows 11 Pro x64 on an AMD Ryzen 7 5700X. The Mojo row uses Ubuntu on WSL with Mojo 1.2.0 and `-O3`. Its timings average the last 11 of 12 runs. Its memory figure is peak RSS from a separate WSL run. OCaml used compiler version 5.4.1. Dart used SDK 3.14.3. FreeBASIC used compiler version 1.10.1. The runner and .NET samples used .NET 10. The C#, F#, and Visual Basic Release builds disable tiered compilation so the JIT generates optimized code on the first call during these single-render runs.
+The table reports 500×500 benchmarks for 35 samples. The Windows results use Windows 11 Pro x64 on an AMD Ryzen 7 5700X. The Mojo row uses Ubuntu on WSL with Mojo 1.2.0 and `-O3`. Its timings average the last 11 of 12 runs. Its memory figure is peak RSS from a separate WSL run. OCaml used compiler version 5.4.1. Dart used SDK 3.14.3. FreeBASIC used compiler version 1.10.1. The runner and .NET samples used .NET 10. The C#, F#, and Visual Basic Release builds disable tiered compilation so the JIT generates optimized code on the first call during these single-render runs.
 
 The PHP runner requests tracing JIT through OPcache. On Windows, it loads the OPcache DLL automatically for PHP 8.0–8.4 when needed. PHP 8.5 uses built-in OPcache.
 
@@ -56,7 +58,7 @@ The runner compiles TypeScript with `tsc` during the build step and times the em
 
 The Kotlin rows come from a separate Windows run with Kotlin 2.2.21. Kotlin/JVM needs `kotlinc` and Java 11 or newer on `PATH`. The runner compiles a self-contained JAR and uses a 64 MB heap limit with Serial GC.
 
-The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark runs with .NET SDK 10.0.400. Scala was rerun on Windows with OpenJDK 21.0.3. The Scala build packages a standalone JAR, and the runner times its execution with `java -jar`. Swift was rerun with Swift 6.3.2 and `-O`, and C and C++ with TDM-GCC 10.3.0 and `-O3`. Ada was rerun with GNAT 10.3.0 and `-O3`. PHP was rerun with PHP 8.4.5, the OPcache DLL explicitly loaded, and tracing JIT active with a 64 MB buffer. These rows average the last 11 of 12 runs, and peak memory covers all 12.
+The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark runs with .NET SDK 10.0.400. Scala was rerun on Windows with OpenJDK 21.0.3. The Scala build packages a standalone JAR, and the runner times its execution with `java -jar`. Swift was rerun with Swift 6.3.2 and `-O`, and C and C++ with TDM-GCC 10.3.0 and `-O3`. Ada was rerun with GNAT 10.3.0 and `-O3`. PHP was rerun with PHP 8.4.5, the OPcache DLL explicitly loaded, and tracing JIT active with a 64 MB buffer. Go was rerun with Go 1.23.1 and direct BMP output. CX was measured with the compiler from checkout `4d1af25` and GCC `-O2`. The Pascal sample was rerun with Free Pascal 3.2.2 and `-O2`. These rows average the last 11 of 12 runs, and peak memory covers all 12.
 
 | Sample | Render time | Process time | Peak memory |
 | --- | ---: | ---: | ---: |
@@ -66,6 +68,7 @@ The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark r
 | Nim | 40 ms | 51 ms | 2.29 MB |
 | D | 42 ms | 54 ms | 7.6 MB |
 | FreeBASIC | 43 ms | 49 ms | 5.8 MB |
+| CX (experimental) | 47 ms | 53 ms | 1.66 MB |
 | Visual Basic | 53 ms | 125 ms | 8.61 MB |
 | C# | 53 ms | 122 ms | 8.32 MB |
 | Rust | 54 ms | 61 ms | 1.72 MB |
@@ -73,13 +76,13 @@ The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark r
 | Fortran | 58 ms | 82 ms | 2.14 MB |
 | Crystal | 70 ms | 84 ms | 7.19 MB |
 | Zig | 77 ms | 85 ms | 6.41 MB |
+| Go | 83 ms | 91 ms | 18.40 MB |
 | Ada | 90 ms | 120 ms | 1.89 MB |
 | Dart | 102 ms | 119 ms | 11.77 MB |
+| Delphi / Free Pascal | 111 ms | 119 ms | 2.31 MB |
 | V | 123 ms | 135 ms | 4.12 MB |
 | F# | 129 ms | 232 ms | 26.63 MB |
 | OCaml | 130 ms | 145 ms | 7.31 MB |
-| Go | 140 ms | 176 ms | 29.67 MB |
-| Delphi / Free Pascal | 141 ms | 146 ms | 2.32 MB |
 | Kotlin/JVM | 143 ms | 265 ms | 54.77 MB |
 | Swift | 146 ms | 176 ms | 6.46 MB |
 | Haskell | 147 ms | 169 ms | 34.4 MB |
@@ -109,13 +112,14 @@ Counts include blank lines, comments, and local helper units used by each render
 | C# | 538 |
 | C++ | 496 |
 | Crystal | 300 |
+| CX (experimental) | 487 |
 | D | 508 |
 | Dart | 211 |
-| Delphi / Free Pascal | 773 |
+| Delphi / Free Pascal | 783 |
 | F# | 322 |
 | Fortran | 599 |
 | FreeBASIC | 240 |
-| Go | 562 |
+| Go | 545 |
 | Haskell | 321 |
 | Java | 487 |
 | JavaScript | 420 |
