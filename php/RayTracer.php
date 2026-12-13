@@ -227,20 +227,6 @@ class Ray
     }
 }
 
-class Intersection
-{
-    public Thing $thing;
-    public Ray $ray;
-    public float $dist;
-
-    public function __construct(Thing $thing, Ray $ray, float $dist)
-    {
-        $this->thing = $thing;
-        $this->ray = $ray;
-        $this->dist = $dist;
-    }
-}
-
 interface Surface
 {
     public function getSurfaceProperties(Vector $pos): SurfaceProperties;
@@ -249,7 +235,7 @@ interface Surface
 abstract class Thing
 {
     public Surface $surface;
-    abstract public function intersect(Ray $ray): ?Intersection;
+    abstract public function intersectionDistance(Ray $ray): ?float;
     abstract public function normal(Vector $pos): Vector;
 }
 
@@ -281,7 +267,7 @@ class Sphere extends Thing
         return $pos->minus($this->center)->norm();
     }
 
-    public function intersect(Ray $ray): ?Intersection
+    public function intersectionDistance(Ray $ray): ?float
     {
         $eo = $this->center->minus($ray->start);
         $v = $eo->dot($ray->dir);
@@ -290,7 +276,7 @@ class Sphere extends Thing
             $disc = $this->radius2 - ($eo->dot($eo) - $v * $v);
             $dist = ($disc >= 0) ? $v - sqrt($disc) : $dist;
         }
-        return ($dist == 0) ? null : new Intersection($this, $ray, $dist);
+        return ($dist == 0) ? null : $dist;
     }
 }
 
@@ -311,14 +297,14 @@ class Plane extends Thing
         return $this->norm;
     }
 
-    public function intersect(Ray $ray): ?Intersection
+    public function intersectionDistance(Ray $ray): ?float
     {
         $denom = $this->norm->dot($ray->dir);
         if ($denom > 0) {
             return null;
         }
         $dist = ($this->norm->dot($ray->start) + $this->offset) / (-$denom);
-        return new Intersection($this, $ray, $dist);
+        return $dist;
     }
 }
 
@@ -404,42 +390,44 @@ class RayTracerEngine
     private int $maxDepth = 5;
     private Scene $scene;
 
-    private function intersections(Ray $ray)
-    {
-        // $intersections = array_map(fn ($thing) => $thing->intersect($ray), $this->scene->things);
-        // $intersections = array_filter($intersections, fn($isect) => $isect != null)
-
-        $closest = INF;
-        $closestInter = null;
-        foreach ($this->scene->things as $thing) {
-            $inter = $thing->intersect($ray);
-            if ($inter != null && $inter->dist < $closest) {
-                $closestInter = $inter;
-                $closest = $inter->dist;
-            }
-        }
-        return $closestInter;
-    }
-
     private function traceRay(Ray $ray, int $depth): Color
     {
-        $isect = $this->intersections($ray);
-        return ($isect == null) ? Color::$background : $this->shade($isect, $depth);
+        $closest = INF;
+        $hit = null;
+        foreach ($this->scene->things as $thing) {
+            $distance = $thing->intersectionDistance($ray);
+            if ($distance !== null && $distance < $closest) {
+                $hit = $thing;
+                $closest = $distance;
+            }
+        }
+        return $hit === null ? Color::$background : $this->shade($hit, $ray, $closest, $depth);
     }
 
-    private function shade(Intersection $isect, int $depth): Color
+    private function isShadowed(Ray $ray, float $lightDistance): bool
     {
-        $d = $isect->ray->dir;
-        $pos = $d->times($isect->dist)->plus($isect->ray->start);
-        $normal = $isect->thing->normal($pos);
+        foreach ($this->scene->things as $thing) {
+            $distance = $thing->intersectionDistance($ray);
+            if ($distance !== null && $distance < INF && $distance <= $lightDistance) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function shade(Thing $thing, Ray $ray, float $distance, int $depth): Color
+    {
+        $d = $ray->dir;
+        $pos = $d->times($distance)->plus($ray->start);
+        $normal = $thing->normal($pos);
 
         $reflectDir = $d->minus($normal->times($normal->dot($d))->times(2.0));
 
-        $naturalColor = Color::$background->plus($this->getNaturalColor($isect->thing, $pos, $normal, $reflectDir));
+        $naturalColor = Color::$background->plus($this->getNaturalColor($thing, $pos, $normal, $reflectDir));
 
         $reflectedColor = ($depth >= $this->maxDepth)
             ? Color::$grey
-            : $this->getReflectionColor($isect->thing, $pos, $reflectDir, $depth);
+            : $this->getReflectionColor($thing, $pos, $reflectDir, $depth);
 
         return $naturalColor->plus($reflectedColor);
     }
@@ -457,21 +445,28 @@ class RayTracerEngine
         $natColor->addColor(Color::$background);
         $surface = $thing->surface->getSurfaceProperties($pos);
 
+        $reflectionUnit = $reflectDir->norm();
+        $diffuse = $surface->diffuse;
+        $hasDiffuse = $diffuse->r != 0.0 || $diffuse->g != 0.0 || $diffuse->b != 0.0;
+
         foreach ($this->scene->lights as $light) {
-            $ldis = $light->pos->minus($pos);
-            $livec = $ldis->norm();
-            $neatIsect = $this->intersections(new Ray($pos, $livec));
-            $isInShadow = $neatIsect != null && $neatIsect->dist <= $ldis->mag();
+            $offset = $light->pos->minus($pos);
+            $lightDistance = $offset->mag();
+            $direction = $offset->times($lightDistance == 0.0 ? INF : 1.0 / $lightDistance);
+            $illumination = $direction->dot($norm);
+            $specular = $direction->dot($reflectionUnit);
+            $lit = $hasDiffuse && $illumination > 0.0;
+            $shiny = $specular > 0.0;
+            if ((!$lit && !$shiny) || $this->isShadowed(new Ray($pos, $direction), $lightDistance)) {
+                continue;
+            }
 
-            if (!$isInShadow) {
-                $illum = $livec->dot($norm);
-                $lcolor = ($illum > 0) ? $light->color->scale($illum) : Color::$defaultColor;
-
-                $specular = $livec->dot($reflectDir->norm());
-                $scolor = ($specular > 0) ? $light->color->scale(pow($specular, $surface->roughness)) : Color::$defaultColor;
-
-                $natColor->addColor($surface->diffuse->times($lcolor));
-                $natColor->addColor($surface->specular->times($scolor));
+            if ($lit) {
+                $natColor->addColor($diffuse->times($light->color->scale($illumination)));
+            }
+            if ($shiny) {
+                $highlight = $light->color->scale(pow($specular, $surface->roughness));
+                $natColor->addColor($surface->specular->times($highlight));
             }
         }
         return $natColor;

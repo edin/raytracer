@@ -149,12 +149,6 @@ struct Ray {
     var dir: Vector
 }
 
-struct Intersection {
-    var thing: Thing
-    var ray: Ray
-    var dist: Double
-}
-
 struct SurfaceProperties {
     var diffuse: Color
     var specular: Color
@@ -168,7 +162,7 @@ protocol Surface {
 
 protocol Thing {
     var surface: Surface { get }
-    func intersect(ray: Ray) -> Intersection?
+    func intersectionDistance(ray: Ray) -> Double?
     func normal(pos: Vector) -> Vector
 }
 
@@ -188,7 +182,7 @@ class Sphere: Thing {
         self.center = center
     }
 
-    func intersect(ray: Ray) -> Intersection? {
+    func intersectionDistance(ray: Ray) -> Double? {
         let eo = center - ray.start
         let v = eo.dot(ray.dir)
 
@@ -196,7 +190,7 @@ class Sphere: Thing {
             let disc = radius2 - (eo.dot(eo) - v * v)
             if disc >= 0 {
                 let dist = v - disc.squareRoot()
-                return dist == 0.0 ? nil : Intersection(thing: self, ray: ray, dist: dist)
+                return dist == 0.0 ? nil : dist
             }
         }
 
@@ -219,14 +213,13 @@ class Plane: Thing {
         self.surface = surface
     }
 
-    func intersect(ray: Ray) -> Intersection? {
+    func intersectionDistance(ray: Ray) -> Double? {
         let denom = normalValue.dot(ray.dir)
         if denom > 0 {
             return nil
         }
 
-        let dist = (normalValue.dot(ray.start) + offset) / (-denom)
-        return Intersection(thing: self, ray: ray, dist: dist)
+        return (normalValue.dot(ray.start) + offset) / (-denom)
     }
 
     func normal(pos: Vector) -> Vector {
@@ -278,35 +271,37 @@ class Scene {
 
 let maxDepth = 5
 
-func intersections(scene: Scene, ray: Ray) -> Intersection? {
-    var closest = Double.infinity
-    var closestIntersection: Intersection? = nil
+func traceRay(scene: Scene, ray: Ray, depth: Int) -> Color {
+    var closestDistance = Double.infinity
+    var closestThing: Thing?
 
-    for item in scene.things {
-        if let intersection = item.intersect(ray: ray), intersection.dist < closest {
-            closestIntersection = intersection
-            closest = intersection.dist
+    for thing in scene.things {
+        if let distance = thing.intersectionDistance(ray: ray), distance < closestDistance {
+            closestDistance = distance
+            closestThing = thing
         }
     }
 
-    return closestIntersection
+    guard let thing = closestThing else { return background }
+    return shade(scene: scene, thing: thing, ray: ray, distance: closestDistance, depth: depth)
 }
 
-func traceRay(scene: Scene, ray: Ray, depth: Int) -> Color {
-    guard let isect = intersections(scene: scene, ray: ray) else {
-        return background
+func isShadowed(scene: Scene, ray: Ray, lightDistance: Double) -> Bool {
+    for thing in scene.things {
+        if let distance = thing.intersectionDistance(ray: ray), distance < .infinity, distance <= lightDistance {
+            return true
+        }
     }
-
-    return shade(scene: scene, isect: isect, depth: depth)
+    return false
 }
 
-func shade(scene: Scene, isect: Intersection, depth: Int) -> Color {
-    let d = isect.ray.dir
-    let pos = (isect.dist * d) + isect.ray.start
-    let normal = isect.thing.normal(pos: pos)
+func shade(scene: Scene, thing: Thing, ray: Ray, distance: Double, depth: Int) -> Color {
+    let d = ray.dir
+    let pos = (distance * d) + ray.start
+    let normal = thing.normal(pos: pos)
     let reflectDir = d - (2.0 * normal.dot(d) * normal)
-    let surface = isect.thing.surface.properties(pos: pos)
-    let naturalColor = background + getNaturalColor(scene: scene, thing: isect.thing, pos: pos, normal: normal, reflectDir: reflectDir)
+    let surface = thing.surface.properties(pos: pos)
+    let naturalColor = background + getNaturalColor(scene: scene, thing: thing, pos: pos, normal: normal, reflectDir: reflectDir)
     let reflectedColor = depth >= maxDepth ? grey : surface.reflect * traceRay(scene: scene, ray: Ray(start: pos, dir: reflectDir), depth: depth + 1)
     return naturalColor + reflectedColor
 }
@@ -315,20 +310,28 @@ func getNaturalColor(scene: Scene, thing: Thing, pos: Vector, normal: Vector, re
     var result = defaultColor
     let surface = thing.surface.properties(pos: pos)
 
+    let reflectionUnit = reflectDir.norm()
+    let hasDiffuse = surface.diffuse.r != 0 || surface.diffuse.g != 0 || surface.diffuse.b != 0
+
     for light in scene.lights {
-        let ldis = light.pos - pos
-        let livec = ldis.norm()
-        let neatIsect = intersections(scene: scene, ray: Ray(start: pos, dir: livec))
-        let isInShadow = neatIsect != nil && neatIsect!.dist <= ldis.length()
+        let offset = light.pos - pos
+        let direction = offset.norm()
+        let illumination = direction.dot(normal)
+        let specular = direction.dot(reflectionUnit)
+        let lit = hasDiffuse && illumination > 0
+        let shiny = specular > 0
 
-        if !isInShadow {
-            let illum = livec.dot(normal)
-            let lcolor = illum > 0 ? illum * light.color : defaultColor
+        if !lit && !shiny { continue }
+        if isShadowed(scene: scene, ray: Ray(start: pos, dir: direction), lightDistance: offset.length()) {
+            continue
+        }
 
-            let specular = livec.dot(reflectDir.norm())
-            let scolor = specular > 0 ? pow(specular, surface.roughness) * light.color : defaultColor
-
-            result = result + (surface.diffuse * lcolor) + (surface.specular * scolor)
+        if lit {
+            result = result + (surface.diffuse * (illumination * light.color))
+        }
+        if shiny {
+            let highlight = pow(specular, surface.roughness) * light.color
+            result = result + (surface.specular * highlight)
         }
     }
 

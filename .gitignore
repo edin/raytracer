@@ -40,6 +40,7 @@ __history/
 .metals
 /scala/target
 /scala/.scala-build/
+/scala/RayTracer.jar
 /ada/*.ali
 /ada/*.o
 /freebasic/RayTracer

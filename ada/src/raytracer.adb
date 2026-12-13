@@ -412,6 +412,11 @@ package body RayTracer is
       -- description of Ray's intersection with Things
       pragma Inline_Always(Intersections);
 
+      function Is_Shadowed
+        (Ray : Ray_Type; Things : Thing_Array; Light_Distance : Float15)
+         return Boolean;
+      pragma Inline_Always(Is_Shadowed);
+
       function Object_Normal(Obj: Thing_Type; Position: Vector) return Vector;
       -- returns the normal vector of Obj's position and Pos
       pragma Inline_Always(Object_Normal);
@@ -542,31 +547,41 @@ package body RayTracer is
       function Intersections(Ray: Ray_Type; Things: Thing_Array)
                              return Intersection_Type
       is
-
-         Closest: Float15 := Far_Away;         -- distance of closest object
-         Which: Natural := 0;                  -- closest object in Things
-         Dist: array(Things'Range) of Float15; -- distance to each object
-
+         Closest : Float15 := Far_Away;
+         Which : Natural := 0;
       begin
-
-         -- determine distance for each object
          for I in Things'Range loop
-            Dist(I) := Object_Distance(Things(I), Ray);
-            if Dist(I) < Closest then
-               Which := I;
-            end if;
+            declare
+               Distance : constant Float15 := Object_Distance (Things (I), Ray);
+            begin
+               if Distance < Closest then
+                  Closest := Distance;
+                  Which := I;
+               end if;
+            end;
          end loop;
 
-         return (
-                 if Which = 0 then No_Intersection
-                 else (
-                       Thing => Things(Which),
-                       Ray   => Ray,
-                       Dist  => Dist(Which)
-                      )
-                );
-
+         return
+           (if Which = 0 then No_Intersection
+            else (Thing => Things (Which), Ray => Ray, Dist => Closest));
       end Intersections;
+
+      function Is_Shadowed
+        (Ray : Ray_Type; Things : Thing_Array; Light_Distance : Float15)
+         return Boolean
+      is
+      begin
+         for Thing of Things loop
+            declare
+               Distance : constant Float15 := Object_Distance (Thing, Ray);
+            begin
+               if Distance < Far_Away and then Distance <= Light_Distance then
+                  return True;
+               end if;
+            end;
+         end loop;
+         return False;
+      end Is_Shadowed;
 
       function Object_Normal(Obj: Thing_Type; Position: Vector) return Vector is
             (
@@ -678,56 +693,42 @@ package body RayTracer is
                              ) return Color_Type
    -- returns the "natural" color of an object with given surface properties
    is
-      Result_Color: Color_Type := Black;
+      Result_Color : Color_Type := Black;
+      Has_Diffuse : constant Boolean :=
+        Sp.Diffuse.Red /= 0.0 or else Sp.Diffuse.Green /= 0.0
+        or else Sp.Diffuse.Blue /= 0.0;
    begin
-
       for Light of Scene.Lights loop
-
          declare
-
             To_Light : constant Vector := Position_Of (Light) - Position;
-            Light_Direction : constant Vector := Normal (To_Light);
+            Light_Distance : constant Float15 := Length (To_Light);
+            Light_Direction : constant Vector :=
+              To_Light * (if Light_Distance = 0.0 then Far_Away
+                          else 1.0 / Light_Distance);
+            Illumination : constant Float15 := Light_Direction * Normal_Vector;
+            Specular : constant Float15 := Light_Direction * Reflected_Direction;
+            Lit : constant Boolean := Has_Diffuse and then Illumination > 0.0;
+            Shiny : constant Boolean := Specular > 0.0;
             Shadow_Ray : constant Ray_Type :=
               (Start => Position, Dir => Light_Direction);
-
-            Shadow_Hit : constant Intersection_Type :=
-              Intersections (Shadow_Ray, Scene.Things);
-            Is_In_Shadow : constant Boolean := Shadow_Hit.Dist <= Length (To_Light);
-
+            Light_Color : constant Color_Type := Color_Of (Light);
          begin
-
-            if not Is_In_Shadow then
-
-               declare
-
-                  Illumination : constant Float15 :=
-                    Light_Direction * Normal_Vector;
-                  Specular : constant Float15 :=
-                    Light_Direction * Reflected_Direction;
-                  Light_Color : constant Color_Type := Color_Of (Light);
-                  Diffuse_Color : constant Color_Type :=
-                    (if Illumination > 0.0 then Scale (Light_Color, Illumination)
-                     else Default_Color);
-                  Specular_Color : constant Color_Type :=
-                    (if Specular > 0.0
-                     then Scale (Light_Color, Specular ** Sp.Roughness)
-                     else Default_Color);
-
-               begin
-
+            if (Lit or else Shiny)
+              and then not Is_Shadowed (Shadow_Ray, Scene.Things, Light_Distance)
+            then
+               if Lit then
                   Result_Color := Result_Color
-                    + Diffuse_Color * Sp.Diffuse + Specular_Color * Sp.Specular;
-
-               end;
-
+                    + Scale (Light_Color, Illumination) * Sp.Diffuse;
+               end if;
+               if Shiny then
+                  Result_Color := Result_Color
+                    + Scale (Light_Color, Specular ** Sp.Roughness) * Sp.Specular;
+               end if;
             end if;
-
          end;
-
       end loop;
 
       return Result_Color;
-
    end Get_Natural_Color;
 
    function Shade(Isect: Intersection_Type; Scene: Scene_Type; Depth: Integer)

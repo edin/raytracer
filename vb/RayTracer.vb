@@ -5,11 +5,11 @@ Module RayTracer
 
     Sub Main(args As String())
         Dim options = BenchmarkOptions.Parse(args)
+        Dim image As New Image(options.Width, options.Height)
         Dim sw As New Stopwatch()
         sw.Start()
-        Dim image As New Image(options.Width, options.Height)
-        Dim scene As New Scene()
         Dim rayTracer As New RayTracerEngine()
+        Dim scene As New Scene()
         rayTracer.Render(scene, image)
         sw.Stop()
         image.Save(options.Output)
@@ -136,8 +136,8 @@ Class Image
         Data = New RGBColor(w * h - 1) {}
     End Sub
 
-    Public Sub SetColor(x As Integer, y As Integer, c As RGBColor)
-        Data(y * Width + x) = c
+    Public Sub SetColor(index As Integer, c As RGBColor)
+        Data(index) = c
     End Sub
 
     Public Sub Save(fileName As String)
@@ -389,8 +389,8 @@ End Class
 
 Class Scene
     Public Camera As Camera
-    Public Lights As List(Of Light) = New List(Of Light)
-    Public Things As List(Of IThing) = New List(Of IThing)
+    Public ReadOnly Lights As Light()
+    Public ReadOnly Things As IThing()
 
     Public Sub New()
 
@@ -399,14 +399,18 @@ Class Scene
 
         Camera = New Camera(New Vector(3.0, 2.0, 4.0), New Vector(-1.0, 0.5, 0.0))
 
-        Things.Add(New Plane(New Vector(0.0, 1.0, 0.0), 0.0, CheckerBoard))
-        Things.Add(New Sphere(New Vector(0.0, 1.0, -0.25), 1.0, Shiny))
-        Things.Add(New Sphere(New Vector(-1.0, 0.5, 1.5), 0.5, Shiny))
+        Things = New IThing() {
+            New Plane(New Vector(0.0, 1.0, 0.0), 0.0, CheckerBoard),
+            New Sphere(New Vector(0.0, 1.0, -0.25), 1.0, Shiny),
+            New Sphere(New Vector(-1.0, 0.5, 1.5), 0.5, Shiny)
+        }
 
-        Lights.Add(New Light(New Vector(-2.0, 2.5, 0.0), New Color(0.49, 0.07, 0.07)))
-        Lights.Add(New Light(New Vector(1.5, 2.5, 1.5), New Color(0.07, 0.07, 0.49)))
-        Lights.Add(New Light(New Vector(1.5, 2.5, -1.5), New Color(0.07, 0.49, 0.071)))
-        Lights.Add(New Light(New Vector(0.0, 3.5, 0.0), New Color(0.21, 0.21, 0.35)))
+        Lights = New Light() {
+            New Light(New Vector(-2.0, 2.5, 0.0), New Color(0.49, 0.07, 0.07)),
+            New Light(New Vector(1.5, 2.5, 1.5), New Color(0.07, 0.07, 0.49)),
+            New Light(New Vector(1.5, 2.5, -1.5), New Color(0.07, 0.49, 0.071)),
+            New Light(New Vector(0.0, 3.5, 0.0), New Color(0.21, 0.21, 0.35))
+        }
     End Sub
 
 End Class
@@ -468,23 +472,27 @@ Class RayTracerEngine
     Private Function GetNaturalColor(surface As SurfaceProperties, pos As Vector, norm As Vector, rd As Vector) As Color
         Dim resultColor As Color = Color.DefaultColor
         Dim reflectDir = rd.Norm
+        Dim hasDiffuse = surface.Diffuse.R <> 0 OrElse surface.Diffuse.G <> 0 OrElse surface.Diffuse.B <> 0
 
-        For i = 0 To Scene.Lights.Count - 1
-            Dim light = Scene.Lights(i)
+        For Each light In Scene.Lights
             Dim ldis = light.Pos - pos
             Dim lightDistance = ldis.Length()
             Dim inverseLength = If(lightDistance = 0, Double.PositiveInfinity, 1.0 / lightDistance)
             Dim livec = inverseLength * ldis
+            Dim illumination = livec.Dot(norm)
+            Dim specular = livec.Dot(reflectDir)
+            Dim lit = hasDiffuse AndAlso illumination > 0
+            Dim shiny = specular > 0
+            If Not lit AndAlso Not shiny Then Continue For
+
             Dim shadowRay = New Ray(pos, livec)
+            If IsShadowed(shadowRay, lightDistance) Then Continue For
 
-            If Not IsShadowed(shadowRay, lightDistance) Then
-                Dim illum = livec.Dot(norm)
-                Dim specular = livec.Dot(reflectDir)
-
-                Dim lcolor = If((illum > 0), illum * light.Color, Color.DefaultColor)
-                Dim scolor = If(specular > 0, (PowerInt(specular, surface.Roughness) * light.Color), Color.DefaultColor)
-
-                resultColor = resultColor + (surface.Diffuse * lcolor) + (surface.Specular * scolor)
+            If lit Then
+                resultColor = resultColor + (surface.Diffuse * (illumination * light.Color))
+            End If
+            If shiny Then
+                resultColor = resultColor + (surface.Specular * (PowerInt(specular, surface.Roughness) * light.Color))
             End If
         Next
         Return resultColor
@@ -496,12 +504,14 @@ Class RayTracerEngine
         Dim w As Integer = image.Width
         Dim h As Integer = image.Height
 
+        Dim ray As New Ray(scene.Camera.Pos, New Vector(0, 0, 0))
+
         For y = 0 To h - 1
+            Dim rowOffset = y * w
             For x = 0 To w - 1
-                Dim point = scene.Camera.GetPoint(x, y, w, h)
-                Dim ray = New Ray(scene.Camera.Pos, point)
+                ray.Dir = scene.Camera.GetPoint(x, y, w, h)
                 Dim color = TraceRay(ray, 0).ToDrawingColor()
-                image.SetColor(x, y, color)
+                image.SetColor(rowOffset + x, color)
             Next
         Next
     End Sub

@@ -70,7 +70,7 @@
     <Project Path="php" Language="PHP">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Run Process="cmd" Arguments="/c php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M RayTracer.php" />
+                <Run Process="cmd" Arguments="/c run.cmd" />
             </Platform>
             <Platform Name="Linux">
                 <Run Process="php" Arguments="-d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M RayTracer.php" />
@@ -138,10 +138,12 @@
     <Project Path="scala" Language="Scala">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Run Process="cmd" Arguments="/c scala --server=false .\RayTracer.scala --" JavaToolOptions="-Xms16m -Xmx128m -XX:+UseSerialGC" />
+                <Build Process="cmd" Arguments="/c scala --power package --server=false --jvm system --assembly --force -o RayTracer.jar RayTracer.scala" />
+                <Run Process="java" Arguments="-Xms16m -Xmx128m -XX:+UseSerialGC -jar RayTracer.jar" />
             </Platform>
             <Platform Name="Linux">
-                <Run Process="scala" Arguments="./RayTracer.scala --" JavaToolOptions="-Xms16m -Xmx128m -XX:+UseSerialGC" />
+                <Build Process="scala" Arguments="--power package --server=false --jvm system --assembly --force -o RayTracer.jar RayTracer.scala" />
+                <Run Process="java" Arguments="-Xms16m -Xmx128m -XX:+UseSerialGC -jar RayTracer.jar" />
             </Platform>
         </Command>
     </Project>
@@ -386,14 +388,26 @@
             </Platform>
         </Command>
     </Project>
+    <Project Path="kotlin-jvm" Language="Kotlin/JVM">
+        <Command Name="Default">
+            <Platform Name="Windows">
+                <Build Process="cmd" Arguments="/c kotlinc ../kotlin/Renderer.kt RayTracer.kt -jvm-target 11 -include-runtime -d bin/RayTracer.jar" />
+                <Run Process="java" Arguments="-Xms16m -Xmx64m -XX:+UseSerialGC -jar bin/RayTracer.jar" />
+            </Platform>
+            <Platform Name="Linux">
+                <Build Process="kotlinc" Arguments="../kotlin/Renderer.kt RayTracer.kt -jvm-target 11 -include-runtime -d bin/RayTracer.jar" />
+                <Run Process="java" Arguments="-Xms16m -Xmx64m -XX:+UseSerialGC -jar bin/RayTracer.jar" />
+            </Platform>
+        </Command>
+    </Project>
     <Project Path="kotlin-native" Language="Kotlin/Native">
         <Command Name="Default">
             <Platform Name="Windows">
-                <Build Process="cmd" Arguments="/c kotlinc-native RayTracer.kt -opt -o RayTracer" />
+                <Build Process="cmd" Arguments="/c kotlinc-native ../kotlin/Renderer.kt RayTracer.kt -opt -o RayTracer" />
                 <Run Process=".\RayTracer.exe" />
             </Platform>
             <Platform Name="Any">
-                <Build Process="kotlinc-native" Arguments="RayTracer.kt -opt -o RayTracer" />
+                <Build Process="kotlinc-native" Arguments="../kotlin/Renderer.kt RayTracer.kt -opt -o RayTracer" />
                 <Run Process="./RayTracer.kexe" />
             </Platform>
         </Command>

@@ -80,7 +80,7 @@ type Camera(pos: Vector, lookAt:Vector) =
         let result = ((recenterX * c.Right) + (recenterY * c.Up) + c.Forward).Norm()
         result
 
-[<StructAttribute>]
+[<StructAttribute; System.Runtime.CompilerServices.IsReadOnly>]
 type Ray(start: Vector, dir: Vector) =
     member r.Start = start
     member r.Dir = dir
@@ -109,19 +109,14 @@ type Thing =
     | Plane of Normal : Vector * Offset : double * Surface: Surface
     | Sphere of Center : Vector * Radius2: double * Surface: Surface
 
-type Intersection(thing: Thing, ray: Ray, dist: double) =
-    member t.Thing = thing
-    member t.Ray = ray
-    member t.Dist = dist;
-
-let GetIntersection(thing: Thing, ray: Ray): Option<Intersection> =
+let GetIntersectionDistance(thing: Thing, ray: inref<Ray>): double voption =
    match thing with
    | Plane(Normal = normal; Offset = offset) ->
         let denom = normal.Dot(ray.Dir)
-        if denom > 0.0 then None
+        if denom > 0.0 then ValueNone
         else
             let dist = (normal.Dot(ray.Start) + offset) / (-denom)
-            Some(Intersection(thing, ray, dist))
+            ValueSome dist
    | Sphere(Center = center; Radius2 = radius2) ->
         let eo = (center - ray.Start)
         let v = eo.Dot(ray.Dir)
@@ -130,8 +125,8 @@ let GetIntersection(thing: Thing, ray: Ray): Option<Intersection> =
                 let disc = radius2 - (eo.Dot(eo) - v * v)
                 if (disc >= 0.0) then v - sqrt(disc) else 0.0
             else 0.0
-        if (dist = 0.0) then None
-        else Some(Intersection(thing, ray, dist))
+        if (dist = 0.0) then ValueNone
+        else ValueSome dist
 
 let GetNormal(thing: Thing, pos: Vector) =
     match thing with
@@ -217,33 +212,38 @@ let SaveImage(fileName: string, image: Image)  =
     writer.Close() |> ignore
 
 type Renderer(scene: Scene, maxDepth: int) =
-    member r.Interesections (ray: Ray) : Option<Intersection> =
-        let things = scene.Things
-        let count = things.Length - 1
+    let things = scene.Things
 
-        let result =
-            [0 .. count]
-            |> List.map(fun(i) ->  things.[i] )
-            |> List.map(fun(thing: Thing) -> GetIntersection(thing, ray))
-            |> List.filter(fun(isect: Option<Intersection>) -> isect.IsSome)
+    member private _.IsShadowed(ray: inref<Ray>, lightDistance: double) =
+        let mutable i = 0
+        let mutable blocked = false
+        while i < things.Length && not blocked do
+            match GetIntersectionDistance(things.[i], &ray) with
+            | ValueSome distance -> blocked <- distance <= lightDistance
+            | ValueNone -> ()
+            i <- i + 1
+        blocked
 
-        if result.IsEmpty then None
-        else
-            result |> List.minBy(fun(isect) -> isect.Value.Dist)
+    member r.TraceRay(ray: inref<Ray>, depth: int): Color =
+        let mutable closestIndex = -1
+        let mutable closestDistance = Double.PositiveInfinity
+        for i = 0 to things.Length - 1 do
+            match GetIntersectionDistance(things.[i], &ray) with
+            | ValueSome distance when closestIndex < 0 || compare distance closestDistance < 0 ->
+                closestIndex <- i
+                closestDistance <- distance
+            | _ -> ()
 
-    member r.TraceRay(ray: Ray, depth: int): Color =
-        let isect = r.Interesections(ray)
-        match isect with
-            | Some x -> r.Shade(x, depth)
-            | None -> Background
+        if closestIndex < 0 then Background
+        else r.Shade(&ray, things.[closestIndex], closestDistance, depth)
 
-    member r.Shade(isect: Intersection, depth: int) =
-        let d = isect.Ray.Dir
-        let pos = (isect.Dist * d) + isect.Ray.Start
-        let normal = GetNormal(isect.Thing, pos)
+    member private r.Shade(ray: inref<Ray>, thing: Thing, distance: double, depth: int) =
+        let d = ray.Dir
+        let pos = (distance * d) + ray.Start
+        let normal = GetNormal(thing, pos)
         let reflectDir = d - (2.0 * normal.Dot(d) * normal)
         let surface =
-            match isect.Thing with
+            match thing with
                 | Plane (Surface = s) -> GetSurfaceProperties(s, pos)
                 | Sphere (Surface = s) -> GetSurfaceProperties(s, pos)
 
@@ -253,28 +253,31 @@ type Renderer(scene: Scene, maxDepth: int) =
 
     member r.GetReflectionColor(surface: SurfaceProperties, pos: Vector, reflectDir: Vector, depth: int): Color =
         let ray = Ray(pos, reflectDir)
-        r.TraceRay(ray, depth + 1).Scale(surface.Reflect)
+        r.TraceRay(&ray, depth + 1).Scale(surface.Reflect)
 
-    member r.AddLight(col: Color, light: Light, surface: SurfaceProperties, pos: Vector, normal: Vector, reflectDir: Vector) =
-        let ldis = light.Pos - pos
-        let livec = ldis.Norm()
-        let ray = Ray(pos, livec)
-        let neatIsect = r.Interesections(ray)
-
-        let isInShadow = neatIsect.IsSome && (neatIsect.Value.Dist <= ldis.Length())
-        if (isInShadow) then col
+    member private r.AddLight(col: Color, light: Light, surface: SurfaceProperties, pos: Vector, normal: Vector, reflectionUnit: Vector, hasDiffuse: bool) =
+        let offset = light.Pos - pos
+        let direction = offset.Norm()
+        let illumination = direction.Dot(normal)
+        let specular = direction.Dot(reflectionUnit)
+        let lit = hasDiffuse && illumination > 0.0
+        let shiny = specular > 0.0
+        let ray = Ray(pos, direction)
+        if (not lit && not shiny) || r.IsShadowed(&ray, offset.Length()) then col
         else
-            let illum = livec.Dot(normal);
-            let lcolor = if (illum > 0.0) then light.Color.Scale(illum) else Defaultcolor
-            let specular = livec.Dot(reflectDir.Norm())
-            let scolor = if specular > 0.0 then light.Color.Scale(Math.Pow(specular, surface.Roughness))  else Defaultcolor
-            let result = col + (surface.Diffuse * lcolor) + (surface.Specular * scolor)
-            result
+            let diffuseColor =
+                if lit then col + (surface.Diffuse * light.Color.Scale(illumination))
+                else col
+            if shiny then diffuseColor + (surface.Specular * light.Color.Scale(Math.Pow(specular, surface.Roughness)))
+            else diffuseColor
 
     member r.GetNaturalColor(surface: SurfaceProperties, pos: Vector, normal: Vector, reflectDir: Vector) =
+        let reflectionUnit = reflectDir.Norm()
+        let diffuse = surface.Diffuse
+        let hasDiffuse = diffuse.R <> 0.0 || diffuse.G <> 0.0 || diffuse.B <> 0.0
         let mutable result = Defaultcolor
         for light in scene.Lights do
-            result <- r.AddLight(result, light, surface, pos, normal, reflectDir)
+            result <- r.AddLight(result, light, surface, pos, normal, reflectionUnit, hasDiffuse)
         result
 
     member r.Render(image: Image) =
@@ -285,7 +288,7 @@ type Renderer(scene: Scene, maxDepth: int) =
             for x in 0 .. w - 1 do
                 let pt = scene.Camera.GetPoint(x, y, w, h)
                 let ray = Ray(scene.Camera.Pos, pt)
-                data.Add(r.TraceRay(ray, 0).ToRGBColor())
+                data.Add(r.TraceRay(&ray, 0).ToRGBColor())
 
 [<EntryPoint>]
 let main argv =

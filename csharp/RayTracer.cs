@@ -296,7 +296,7 @@ internal interface ISurface
 
 internal interface IThing
 {
-    double Intersect(Ray ray);
+    double Intersect(in Ray ray);
 
     Vector Normal(Vector pos);
 
@@ -327,7 +327,7 @@ internal class Sphere : IThing
         m_Center = center;
     }
 
-    public double Intersect(Ray ray)
+    public double Intersect(in Ray ray)
     {
         var eo = (m_Center - ray.Start);
         var v = eo.Dot(ray.Dir);
@@ -362,7 +362,7 @@ internal class Plane : IThing
         Surface = surface;
     }
 
-    public double Intersect(Ray ray)
+    public double Intersect(in Ray ray)
     {
         var denom = m_Normal.Dot(ray.Dir);
         if (denom > 0)
@@ -443,7 +443,7 @@ internal class RayTracerEngine
     private const int maxDepth = 5;
     private Scene scene;
 
-    private Color TraceRay(Ray ray, int depth)
+    private Color TraceRay(in Ray ray, int depth)
     {
         var closest = double.PositiveInfinity;
         IThing hit = null;
@@ -460,7 +460,7 @@ internal class RayTracerEngine
         return hit == null ? Color.Background : Shade(ray, hit, closest, depth);
     }
 
-    private bool IsShadowed(Ray ray, double lightDistance)
+    private bool IsShadowed(in Ray ray, double lightDistance)
     {
         foreach (var thing in scene.Things)
         {
@@ -484,7 +484,7 @@ internal class RayTracerEngine
         return result;
     }
 
-    private Color Shade(Ray ray, IThing hit, double distance, int depth)
+    private Color Shade(in Ray ray, IThing hit, double distance, int depth)
     {
         var position = distance * ray.Dir + ray.Start;
         var normal = hit.Normal(position);
@@ -492,6 +492,7 @@ internal class RayTracerEngine
         var reflectionUnit = reflection.Norm();
         var surface = hit.Surface.GetSurfaceProperties(position);
         var result = Color.Defaultcolor;
+        bool hasDiffuse = surface.Diffuse.R != 0 || surface.Diffuse.G != 0 || surface.Diffuse.B != 0;
 
         foreach (var light in scene.Lights)
         {
@@ -499,16 +500,17 @@ internal class RayTracerEngine
             var lightDistance = offset.Length();
             var inverseLength = lightDistance == 0 ? double.PositiveInfinity : 1.0 / lightDistance;
             var direction = inverseLength * offset;
-            if (IsShadowed(new Ray(position, direction), lightDistance))
+            var illumination = direction.Dot(normal);
+            var specular = direction.Dot(reflectionUnit);
+            bool lit = hasDiffuse && illumination > 0;
+            bool shiny = specular > 0;
+            if ((!lit && !shiny) || IsShadowed(new Ray(position, direction), lightDistance))
                 continue;
 
-            var illumination = direction.Dot(normal);
-            var diffuse = illumination > 0 ? illumination * light.Color : Color.Defaultcolor;
-            var specular = direction.Dot(reflectionUnit);
-            var highlight = specular > 0
-                ? PowerInt(specular, surface.Roughness) * light.Color
-                : Color.Defaultcolor;
-            result = result + (surface.Diffuse * diffuse) + (surface.Specular * highlight);
+            if (lit)
+                result = result + (surface.Diffuse * (illumination * light.Color));
+            if (shiny)
+                result = result + (surface.Specular * (PowerInt(specular, surface.Roughness) * light.Color));
         }
 
         var reflected = depth >= maxDepth

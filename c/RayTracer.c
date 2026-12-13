@@ -451,43 +451,62 @@ static double PowerInt(double base, unsigned int exponent)
     return result;
 }
 
+static int IsShadowed(Ray *ray, Scene *scene, double lightDistance)
+{
+    for (int i = 0; i < scene->thingCount; i++)
+    {
+        Intersection hit;
+        if (ObjectIntersect(&scene->things[i], ray, &hit) == 1 &&
+            hit.dist < FarAway && hit.dist <= lightDistance)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 Color GetNaturalColor(Thing* thing, Vector *pos, Vector *norm, Vector *rd, Scene *scene)
 {
     Color resultColor = black;
-
     SurfaceProperties sp;
     GetSurfaceProperties(thing->surface, pos, &sp);
 
+    Vector reflectionUnit = VectorNorm(*rd);
+    int hasDiffuse = sp.diffuse.r != 0.0 || sp.diffuse.g != 0.0 || sp.diffuse.b != 0.0;
+
     for (int i = 0; i < scene->lightCount; i++)
     {
-        Light  *light = &scene->lights[i];
-        Vector ldis  = VectorSub(&light->pos, pos);
-        Vector livec = VectorNorm(ldis);
+        Light *light = &scene->lights[i];
+        Vector offset = VectorSub(&light->pos, pos);
+        double lightDistance = VectorLength(&offset);
+        double inverseLength = lightDistance == 0.0 ? FarAway : 1.0 / lightDistance;
+        Vector direction = VectorScale(&offset, inverseLength);
+        double illumination = VectorDot(&direction, norm);
+        double specular = VectorDot(&direction, &reflectionUnit);
+        int lit = hasDiffuse && illumination > 0.0;
+        int shiny = specular > 0.0;
 
-        double ldisLen = VectorLength(&ldis);
-        Ray ray = { *pos, livec };
-
-        Intersection neatIsect = Intersections(&ray, scene);
-
-        int isInShadow = (neatIsect.thing != NULL) && (neatIsect.dist <= ldisLen);
-        if (!isInShadow) {
-            Vector rdNorm = VectorNorm(*rd);
-
-            double illum   =  VectorDot(&livec, norm);
-            double specular = VectorDot(&livec, &rdNorm);
-
-            Color lcolor = (illum > 0) ?    ScaleColor(&light->color, illum) : defaultColor;
-            Color scolor = (specular > 0) ? ScaleColor(&light->color, PowerInt(specular, sp.roughness)) : defaultColor;
-
-            ColorMultiplySelf(&lcolor, &sp.diffuse);
-            ColorMultiplySelf(&scolor, &sp.specular);
-
-            Color result = ColorAdd(&lcolor, &scolor);
-
-            resultColor.r += result.r;
-            resultColor.g += result.g;
-            resultColor.b += result.b;
+        Ray ray = { *pos, direction };
+        if ((!lit && !shiny) || IsShadowed(&ray, scene, lightDistance))
+        {
+            continue;
         }
+
+        Color diffuseColor = defaultColor;
+        Color specularColor = defaultColor;
+        if (lit)
+        {
+            diffuseColor = ScaleColor(&light->color, illumination);
+            ColorMultiplySelf(&diffuseColor, &sp.diffuse);
+        }
+        if (shiny)
+        {
+            specularColor = ScaleColor(&light->color, PowerInt(specular, sp.roughness));
+            ColorMultiplySelf(&specularColor, &sp.specular);
+        }
+
+        Color contribution = ColorAdd(&diffuseColor, &specularColor);
+        resultColor = ColorAdd(&resultColor, &contribution);
     }
     return resultColor;
 }

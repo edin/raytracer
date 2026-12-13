@@ -151,17 +151,6 @@ struct Ray
 
 struct Thing;
 
-struct Intersection
-{
-    const Thing* thing;
-    Ray ray;
-    double dist;
-
-    Intersection(const Thing* thing, Ray ray, double dist) :
-        thing(thing), ray(ray), dist(dist)
-    {}
-};
-
 struct SurfacePropreties
 {
     Color Diffuse;
@@ -190,7 +179,7 @@ struct Light
 struct Thing
 {
     virtual Vector GetNormal(const Vector& pos) const = 0;
-    virtual std::optional<Intersection> GetIntersection(const Ray& ray) const = 0;
+    virtual std::optional<double> GetIntersectionDistance(const Ray& ray) const = 0;
     virtual Surface& GetSurface() const = 0;
     virtual ~Thing() = default;
 };
@@ -206,14 +195,14 @@ public:
         return (pos - center).Norm();
     }
 
-    std::optional<Intersection> GetIntersection(const Ray& ray) const override {
+    std::optional<double> GetIntersectionDistance(const Ray& ray) const override {
         Vector eo = center - ray.start;
         double v = eo * ray.dir;
         if (v >= 0.0) {
             double disc = radius2 - ((eo * eo) - (v * v));
             if (disc >= 0.0) {
                 double dist = v - sqrt(disc);
-                return Intersection(this, ray, dist);
+                return dist;
             }
         }
         return std::nullopt;
@@ -233,13 +222,13 @@ public:
         return normal;
     }
 
-    std::optional<Intersection> GetIntersection(const Ray& ray) const override {
+    std::optional<double> GetIntersectionDistance(const Ray& ray) const override {
         double denom = normal * ray.dir;
         if (denom > 0.0) {
             return std::nullopt;
         }
         double dist = ((normal * ray.start) + offset) / (-denom);
-        return Intersection(this, ray, dist);
+        return dist;
     }
 
     Surface& GetSurface() const override { return surface; };
@@ -309,39 +298,43 @@ class RayTracerEngine
     static const int maxDepth = 5;
     Scene& scene;
 
-    std::optional<Intersection> GetClosestIntersection(const Ray& ray)
-    {
-        double closest = FarAway;
-        std::optional<Intersection> closestInter = std::nullopt;
-
-        for (auto& thing : scene.things)
-        {
-            auto inter = thing->GetIntersection(ray);
-            if (inter && inter->dist < closest) {
-                closestInter = inter;
-                closest = inter->dist;
-            }
-        }
-        return closestInter;
-    }
-
     Color TraceRay(const Ray& ray, int depth)
     {
-        auto isect = GetClosestIntersection(ray);
-        if (isect) {
-            return Shade(*isect, depth);
+        double closestDistance = FarAway;
+        const Thing* closestThing = nullptr;
+        for (const auto& thing : scene.things) {
+            auto distance = thing->GetIntersectionDistance(ray);
+            if (distance && *distance < closestDistance) {
+                closestDistance = *distance;
+                closestThing = thing.get();
+            }
+        }
+
+        if (closestThing) {
+            return Shade(*closestThing, ray, closestDistance, depth);
         }
         return Color::Background;
     }
 
-    Color Shade(const Intersection& isect, int depth)
+    bool IsShadowed(const Ray& ray, double lightDistance) const
     {
-        Vector d = isect.ray.dir;
-        Vector pos = (d * isect.dist) + isect.ray.start;
-        Vector normal = isect.thing->GetNormal(pos);
+        for (const auto& thing : scene.things) {
+            auto distance = thing->GetIntersectionDistance(ray);
+            if (distance && *distance < FarAway && *distance <= lightDistance) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    Color Shade(const Thing& thing, const Ray& ray, double distance, int depth)
+    {
+        Vector d = ray.dir;
+        Vector pos = (d * distance) + ray.start;
+        Vector normal = thing.GetNormal(pos);
         Vector reflectDir = (d - ((normal * (normal * d)) * 2)).Norm();
 
-        SurfacePropreties surface = isect.thing->GetSurface().GetSurfaceProperties(pos);
+        SurfacePropreties surface = thing.GetSurface().GetSurfaceProperties(pos);
 
         Color naturalColor = Color::Background + GetNaturalColor(surface, pos, normal, reflectDir);
         Color reflectedColor = (depth >= maxDepth) ? Color::Grey : GetReflectionColor(surface, pos, reflectDir, depth);
@@ -359,22 +352,27 @@ class RayTracerEngine
     Color GetNaturalColor(const SurfacePropreties& surface, const Vector& pos, const Vector& norm, const Vector& reflectDir)
     {
         Color result = Color::Black;
-        for (auto& light : scene.lights)
+        const bool hasDiffuse = surface.Diffuse.r != 0 || surface.Diffuse.g != 0 || surface.Diffuse.b != 0;
+        for (const auto& light : scene.lights)
         {
-            Vector ldis = light.pos - pos;
-            Vector livec = ldis.Norm();
-            Ray ray{ pos, livec };
+            const Vector offset = light.pos - pos;
+            const double lightDistance = offset.Length();
+            const double inverseLength = lightDistance == 0 ? FarAway : 1.0 / lightDistance;
+            const Vector direction = offset * inverseLength;
+            const double illumination = direction * norm;
+            const double specular = direction * reflectDir;
+            const bool lit = hasDiffuse && illumination > 0;
+            const bool shiny = specular > 0;
 
-            auto neatIsect = GetClosestIntersection(ray);
-            bool isInShadow = neatIsect.has_value() ? (neatIsect->dist <= ldis.Length()) : false;
+            if ((!lit && !shiny) || IsShadowed(Ray{ pos, direction }, lightDistance)) {
+                continue;
+            }
 
-            if (!isInShadow) {
-                double illum = livec * norm;
-                double specular = livec * reflectDir;
-
-                Color lcolor = (illum > 0) ? (light.color.Scale(illum)) : Color::DefaultColor;
-                Color scolor = (specular > 0) ? light.color.Scale(PowerInt(specular, surface.Roughness)) : Color::DefaultColor;
-                result = result + lcolor * surface.Diffuse + scolor * surface.Specular;
+            if (lit) {
+                result = result + light.color.Scale(illumination) * surface.Diffuse;
+            }
+            if (shiny) {
+                result = result + light.color.Scale(PowerInt(specular, surface.Roughness)) * surface.Specular;
             }
         }
         return result;

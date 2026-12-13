@@ -44,8 +44,7 @@ RUN curl -fsSL "https://julialang-s3.julialang.org/bin/linux/x64/${JULIA_VERSION
 
 RUN curl -fsSL "https://github.com/VirtusLab/scala-cli/releases/download/v${SCALA_CLI_VERSION}/scala-cli-x86_64-pc-linux.gz" \
         | gzip -dc > /opt/scala-cli && chmod +x /opt/scala-cli && \
-    printf '%s\n' '#!/bin/sh' 'exec /opt/scala-cli --server=false --jvm system "$@"' > /usr/local/bin/scala && \
-    chmod +x /usr/local/bin/scala && \
+    ln -s /opt/scala-cli /usr/local/bin/scala &&\
     curl -fsSL "https://github.com/crystal-lang/crystal/releases/download/${CRYSTAL_VERSION%-*}/crystal-${CRYSTAL_VERSION}-linux-x86_64-bundled.tar.gz" \
         | tar -xz -C /opt/crystal --strip-components=1 && \
     git clone --depth 1 https://github.com/vlang/v /opt/vlang && make -C /opt/vlang
@@ -57,7 +56,7 @@ RUN curl -fsSL "https://download.swift.org/swift-${SWIFT_VERSION}-release/ubuntu
 
 ARG JRUBY_VERSION=9.4.16.1
 ARG KOTLIN_VERSION=2.2.21
-ENV PATH="/opt/kotlin-native/bin:${PATH}"
+ENV PATH="/opt/kotlin-native/bin:/opt/kotlinc/bin:${PATH}"
 
 RUN mkdir -p /opt/kotlin-native && \
     curl -fsSL "https://repo.maven.apache.org/maven2/org/jruby/jruby-complete/${JRUBY_VERSION}/jruby-complete-${JRUBY_VERSION}.jar" \
@@ -76,6 +75,12 @@ RUN mkdir /tmp/luajit && \
     make -C /tmp/luajit -j2 && make -C /tmp/luajit install && \
     rm -rf /tmp/luajit
 
+RUN curl -fsSL "https://github.com/JetBrains/kotlin/releases/download/v${KOTLIN_VERSION}/kotlin-compiler-${KOTLIN_VERSION}.zip" \
+        -o /tmp/kotlinc.zip && \
+    (cd /opt && jar xf /tmp/kotlinc.zip) && \
+    chmod +x /opt/kotlinc/bin/kotlinc && \
+    rm /tmp/kotlinc.zip
+
 WORKDIR /src
 COPY --from=dotnet-sdk /usr/share/dotnet /usr/share/dotnet
 COPY . .
@@ -84,7 +89,7 @@ COPY . .
 ENV PATH="/opt/crystal/crystal-${CRYSTAL_VERSION}/bin:${PATH}"
 
 RUN dotnet build tools/Tools.csproj && \
-    kotlinc-native kotlin-native/RayTracer.kt -opt -o /tmp/kotlin-raytracer && rm /tmp/kotlin-raytracer.kexe
+    kotlinc-native kotlin/Renderer.kt kotlin-native/RayTracer.kt -opt -o /tmp/kotlin-raytracer && rm /tmp/kotlin-raytracer.kexe
 
 ARG FREEBASIC_VERSION=1.10.1
 RUN mkdir -p /tmp/freebasic /usr/local/include/freebasic /usr/local/lib/freebasic && \

@@ -36,7 +36,7 @@ ray imagediff csharp zig
 
 The table reports 500×500 benchmarks for all 33 Windows-supported samples on 13 December 2026 on Windows 11 Pro x64 with an AMD Ryzen 7 5700X. OCaml used compiler version 5.4.1. Dart used SDK 3.14.3. FreeBASIC used compiler version 1.10.1. The runner and .NET samples used .NET 10. The C#, F#, and Visual Basic Release builds disable tiered compilation so the JIT generates optimized code on the first call during these single-render runs.
 
-The PHP runner requests tracing JIT through OPcache. On Windows with PHP 8.0–8.4, load OPcache in the CLI `php.ini` with `zend_extension=php_opcache.dll` if it is not already loaded. PHP 8.5 includes OPcache in the executable.
+The PHP runner requests tracing JIT through OPcache. On Windows, it loads the OPcache DLL automatically for PHP 8.0–8.4 when needed. PHP 8.5 uses built-in OPcache.
 
 ```cmd
 ray time-all --width 500 --height 500
@@ -46,48 +46,51 @@ The table is sorted by render time. The timing columns show the second of two ru
 
 The Windows D build used LDC 1.43.0 with `-O3` and the Visual Studio linker.
 
-Java, Scala, and JRuby used a 16 MB initial heap and Serial GC. Java and JRuby use a 64 MB heap limit, and Scala uses 128 MB per JVM, including its compiler.
+Java, Scala, and JRuby used a 16 MB initial heap and Serial GC. Java and JRuby use a 64 MB heap limit, and the Scala renderer uses a 128 MB heap limit.
 
 The Lua samples used Lua 5.4.9 and LuaJIT 2.1.1795877850.
 
 Fortran used a high-resolution elapsed clock for render timing.
 
-C++ used `-O3`.
-
 The runner compiles TypeScript with `tsc` during the build step and times the emitted JavaScript with Node.js.
+
+The Kotlin rows come from a separate Windows run with Kotlin 2.2.21. Kotlin/JVM needs `kotlinc` and Java 11 or newer on `PATH`. The runner compiles a self-contained JAR and uses a 64 MB heap limit with Serial GC.
+
+The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark runs with .NET SDK 10.0.400. Scala was rerun on Windows with OpenJDK 21.0.3. The Scala build packages a standalone JAR, and the runner times its execution with `java -jar`. Swift was rerun with Swift 6.3.2 and `-O`, and C and C++ with TDM-GCC 10.3.0 and `-O3`. Ada was rerun with GNAT 10.3.0 and `-O3`. PHP was rerun with PHP 8.4.5, the OPcache DLL explicitly loaded, and tracing JIT active with a 64 MB buffer. These rows average the last 11 of 12 runs, and peak memory covers all 12.
 
 | Sample | Render time | Process time | Peak memory |
 | --- | ---: | ---: | ---: |
-| C | 38 ms | 44 ms | 1.67 MB |
+| C | 36 ms | 41 ms | 1.66 MB |
+| C++ | 37 ms | 43 ms | 1.76 MB |
 | Nim | 40 ms | 51 ms | 2.29 MB |
 | D | 42 ms | 54 ms | 7.6 MB |
 | FreeBASIC | 43 ms | 49 ms | 5.8 MB |
+| Visual Basic | 53 ms | 125 ms | 8.61 MB |
+| C# | 53 ms | 122 ms | 8.32 MB |
 | Rust | 54 ms | 61 ms | 1.72 MB |
-| C++ | 54 ms | 61 ms | 1.77 MB |
 | Odin | 55 ms | 62 ms | 6.12 MB |
 | Fortran | 58 ms | 82 ms | 2.14 MB |
-| Visual Basic | 64 ms | 137 ms | 8.37 MB |
 | Crystal | 70 ms | 84 ms | 7.19 MB |
-| C# | 71 ms | 138 ms | 8.26 MB |
 | Zig | 77 ms | 85 ms | 6.41 MB |
+| Ada | 90 ms | 120 ms | 1.89 MB |
 | Dart | 102 ms | 119 ms | 11.77 MB |
-| Ada | 118 ms | 147 ms | 1.9 MB |
 | V | 123 ms | 135 ms | 4.12 MB |
+| F# | 129 ms | 232 ms | 26.63 MB |
 | OCaml | 130 ms | 145 ms | 7.31 MB |
 | Go | 140 ms | 176 ms | 29.67 MB |
 | Delphi / Free Pascal | 141 ms | 146 ms | 2.32 MB |
+| Kotlin/JVM | 143 ms | 265 ms | 54.77 MB |
+| Swift | 146 ms | 176 ms | 6.46 MB |
 | Haskell | 147 ms | 169 ms | 34.4 MB |
 | Java | 159 ms | 262 ms | 72.85 MB |
 | LuaJIT | 184 ms | 195 ms | 4.12 MB |
-| Swift | 210 ms | 239 ms | 6.37 MB |
+| Kotlin/Native | 229 ms | 280 ms | 11.52 MB |
 | JavaScript | 243 ms | 291 ms | 23.28 MB |
-| Scala | 246 ms | 5428 ms | 357.61 MB |
-| Kotlin/Native | 336 ms | 393 ms | 11.53 MB |
+| Scala | 270 ms | 1040 ms | 138.98 MB |
 | Julia | 346 ms | 1074 ms | 1212.18 MB |
 | TypeScript | 382 ms | 430 ms | 25.49 MB |
-| F# | 427 ms | 527 ms | 26.52 MB |
+| PHP | 2974 ms | 3153 ms | 89.08 MB |
 | Lua | 3048 ms | 3058 ms | 3.58 MB |
-| PHP | 3822 ms | 4010 ms | 88.09 MB |
 | JRuby | 6570 ms | 8999 ms | 209.09 MB |
 | Ruby | 8936 ms | 9053 ms | 56.91 MB |
 | Python | 9566 ms | 9647 ms | 8.28 MB |
@@ -98,7 +101,7 @@ Mojo matched both TypeScript reference images. At 500×500, it rendered in **37 
 
 ## Lines of code
 
-Counts include blank lines, comments, and local helper units used by each renderer. Build scripts, project files, and alternate implementations are excluded. JRuby shares Ruby's renderer and source count. LuaJIT shares Lua's renderer and source count.
+Counts include blank lines, comments, and local helper units used by each renderer. Build scripts, project files, and alternate implementations are excluded. JRuby shares Ruby's renderer and source count. LuaJIT shares Lua's renderer and source count. Both Kotlin counts include the shared renderer and their platform entry point.
 
 | Sample | Source lines |
 | --- | ---: |
@@ -119,7 +122,8 @@ Counts include blank lines, comments, and local helper units used by each render
 | JavaScript | 420 |
 | JRuby | 346 |
 | Julia | 385 |
-| Kotlin/Native | 223 |
+| Kotlin/JVM | 209 |
+| Kotlin/Native | 227 |
 | Lua | 194 |
 | LuaJIT | 194 |
 | Mojo | 242 |
