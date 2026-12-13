@@ -34,7 +34,7 @@ ray imagediff csharp zig
 
 ## Results
 
-The table reports 500×500 benchmarks for all 33 Windows-supported samples on 13 December 2026 on Windows 11 Pro x64 with an AMD Ryzen 7 5700X. OCaml used compiler version 5.4.1. Dart used SDK 3.14.3. FreeBASIC used compiler version 1.10.1. The runner and .NET samples used .NET 10. The C#, F#, and Visual Basic Release builds disable tiered compilation so the JIT generates optimized code on the first call during these single-render runs.
+The table reports 500×500 benchmarks for 34 samples. The Windows results use Windows 11 Pro x64 on an AMD Ryzen 7 5700X. The Mojo row uses Ubuntu on WSL with Mojo 1.2.0 and `-O3`. Its timings average the last 11 of 12 runs. Its memory figure is peak RSS from a separate WSL run. OCaml used compiler version 5.4.1. Dart used SDK 3.14.3. FreeBASIC used compiler version 1.10.1. The runner and .NET samples used .NET 10. The C#, F#, and Visual Basic Release builds disable tiered compilation so the JIT generates optimized code on the first call during these single-render runs.
 
 The PHP runner requests tracing JIT through OPcache. On Windows, it loads the OPcache DLL automatically for PHP 8.0–8.4 when needed. PHP 8.5 uses built-in OPcache.
 
@@ -42,7 +42,7 @@ The PHP runner requests tracing JIT through OPcache. On Windows, it loads the OP
 ray time-all --width 500 --height 500
 ```
 
-The table is sorted by render time. The timing columns show the second of two runs, rounded to the nearest millisecond. Render time comes from the sample's timer. Process time covers the full invocation, including startup and image output. Peak memory is the highest committed memory recorded for the Windows job, including child processes, across both runs. Timing and memory exclude the build step.
+The table is sorted by render time. The timing columns show the second of two runs, rounded to the nearest millisecond. Render time comes from the sample's timer. Process time covers the full invocation, including startup and image output. On Windows, peak memory is the highest committed memory recorded for the job, including child processes, across both runs. Timing and memory exclude the build step.
 
 The Windows D build used LDC 1.43.0 with `-O3` and the Visual Studio linker.
 
@@ -62,6 +62,7 @@ The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark r
 | --- | ---: | ---: | ---: |
 | C | 36 ms | 41 ms | 1.66 MB |
 | C++ | 37 ms | 43 ms | 1.76 MB |
+| Mojo (WSL) | 37 ms | 48 ms | 11.7 MiB |
 | Nim | 40 ms | 51 ms | 2.29 MB |
 | D | 42 ms | 54 ms | 7.6 MB |
 | FreeBASIC | 43 ms | 49 ms | 5.8 MB |
@@ -95,9 +96,7 @@ The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark r
 | Ruby | 8936 ms | 9053 ms | 56.91 MB |
 | Python | 9566 ms | 9647 ms | 8.28 MB |
 
-### Mojo in Docker
-
-Mojo matched both TypeScript reference images. At 500×500, it rendered in **37 ms** and took **48 ms** for the full process.
+Mojo matched the TypeScript references at 200×200 and 300×200.
 
 ## Lines of code
 
