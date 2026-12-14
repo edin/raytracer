@@ -1,8 +1,6 @@
 import c.math;
 import c.stdint;
 import c.stdio;
-import c.stdlib;
-import c.string;
 import c.time;
 import std.bitmap;
 
@@ -18,31 +16,31 @@ struct Vector {
 
     fn cross(other: Vector) =>
         Vector(
-            self.y * other.z - self.z * other.y,
-            self.z * other.x - self.x * other.z,
-            self.x * other.y - self.y * other.x
+            y * other.z - z * other.y,
+            z * other.x - x * other.z,
+            x * other.y - y * other.x
         );
 
     fn length() =>
-        sqrt(self.x * self.x + self.y * self.y + self.z * self.z);
+        sqrt(x * x + y * y + z * z);
 
     fn operator *(k: double) =>
-        Vector(k * self.x, k * self.y, k * self.z);
+        Vector(k * x, k * y, k * z);
 
     fn norm() -> Vector {
-        let mag = self.length();
+        let mag = length();
         let div = (mag == 0) ? FAR_AWAY : 1.0 / mag;
         return *self * div;
     }
 
     fn dot(other: Vector*) =>
-        (self.x * other.x) + (self.y * other.y) + (self.z * other.z);
+        (x * other.x) + (y * other.y) + (z * other.z);
 
     fn operator +(other: Vector) =>
-        Vector(self.x + other.x, self.y + other.y, self.z + other.z);
+        Vector(x + other.x, y + other.y, z + other.z);
 
     fn operator -(other: Vector) =>
-        Vector(self.x - other.x, self.y - other.y, self.z - other.z);
+        Vector(x - other.x, y - other.y, z - other.z);
 }
 
 struct Color {
@@ -50,17 +48,22 @@ struct Color {
     g: double;
     b: double;
 
+    const White = Color(1.0, 1.0, 1.0);
+    const Grey = Color(0.5, 0.5, 0.5);
+    const Black = Color(0.0, 0.0, 0.0);
+    const Background = Color.Black;
+
     fn operator *(k: double) =>
-        Color(k * self.r, k * self.g, k * self.b);
+        Color(k * r, k * g, k * b);
 
     fn operator *(other: Color) =>
-        Color(self.r * other.r, self.g * other.g, self.b * other.b);
+        Color(r * other.r, g * other.g, b * other.b);
 
     fn operator +(other: Color) =>
-        Color(self.r + other.r, self.g + other.g, self.b + other.b);
+        Color(r + other.r, g + other.g, b + other.b);
 
     fn to_drawing_color() =>
-        Color32.create(self.r, self.g, self.b, 1.0);
+        Color32.create(r, g, b, 1.0);
 }
 
 struct Camera {
@@ -73,16 +76,10 @@ struct Camera {
         let camera: Camera;
         camera.pos = pos;
 
-        let down: Vector = Vector(0.0, -1.0, 0.0);
-        let forward = look_at - pos;
-
-        camera.forward = forward.norm();
-        let right = camera.forward.cross(down);
-        right = right.norm();
-        camera.right = right * 1.5;
-        let up = camera.forward.cross(camera.right);
-        up = up.norm();
-        camera.up = up * 1.5;
+        let down = Vector(0.0, -1.0, 0.0);
+        camera.forward = (look_at - pos).norm();
+        camera.right = camera.forward.cross(down).norm() * 1.5;
+        camera.up = camera.forward.cross(camera.right).norm() * 1.5;
         return camera;
     }
 
@@ -90,9 +87,8 @@ struct Camera {
         let recenter_x = (x - screen_width / 2.0) / 2.0 / screen_height;
         let recenter_y = -(y - screen_height / 2.0) / 2.0 / screen_height;
 
-        let offset = self.right * recenter_x + self.up * recenter_y;
-        let direction = self.forward + offset;
-        return direction.norm();
+        let offset = right * recenter_x + up * recenter_y;
+        return (forward + offset).norm();
     }
 }
 
@@ -125,12 +121,12 @@ struct Ray {
     }
 
     fn trace(scene: Scene*, depth: int) -> Color {
-        let isect = self.intersections(scene);
+        let isect = intersections(scene);
         if (isect.thing != null) {
             return isect.shade(scene, depth);
         }
 
-        return BACKGROUND;
+        return Color.Background;
     }
 }
 
@@ -165,10 +161,7 @@ enum union Thing {
 
     fn normal(pos: Vector*) -> Vector {
         match self {
-            Sphere: sphere => {
-                let diff = *pos - sphere.center;
-                return diff.norm();
-            }
+            Sphere: sphere => return (*pos - sphere.center).norm();
             Plane: plane => return plane.norm;
         }
     }
@@ -203,18 +196,15 @@ enum union Thing {
     }
 
     fn reflection_color(pos: Vector*, rd: Vector*, scene: Scene*, depth: int) -> Color {
-        let ray: Ray = Ray(*pos, *rd);
-        let color = ray.trace(scene, depth + 1);
-
-        let properties = SurfaceProperties.from_surface(self.surface(), pos);
-
+        let color = Ray(*pos, *rd).trace(scene, depth + 1);
+        let properties = SurfaceProperties.from_surface(surface(), pos);
         return color * properties.reflect;
     }
 
     fn natural_color(pos: Vector*, norm: Vector*, rd: Vector*, scene: Scene*) -> Color {
-        let result_color = BLACK;
+        let result_color = Color.Black;
 
-        let sp = SurfaceProperties.from_surface(self.surface(), pos);
+        let sp = SurfaceProperties.from_surface(surface(), pos);
         let reflection_unit = rd.norm();
         let has_diffuse = sp.diffuse.r != 0.0 || sp.diffuse.g != 0.0 || sp.diffuse.b != 0.0;
 
@@ -231,13 +221,12 @@ enum union Thing {
                 continue;
             }
 
-            let ray: Ray = Ray(*pos, direction);
-            if (ray.is_shadowed(scene, light_distance)) {
+            if (Ray(*pos, direction).is_shadowed(scene, light_distance)) {
                 continue;
             }
 
-            let diffuse_color = BLACK;
-            let specular_color = BLACK;
+            let diffuse_color = Color.Black;
+            let specular_color = Color.Black;
             if (lit) {
                 diffuse_color = light.color * illumination * sp.diffuse;
             }
@@ -257,17 +246,17 @@ struct Intersection {
     dist: double;
 
     fn shade(scene: Scene*, depth: int) -> Color {
-        let d = self.ray.dir;
-        let pos = d * self.dist + self.ray.start;
-        let normal = self.thing.normal(&pos);
+        let d = ray.dir;
+        let pos = d * dist + ray.start;
+        let normal = thing.normal(&pos);
         let reflect_dir = d - normal * (2.0 * normal.dot(&d));
 
-        let natural_color = self.thing.natural_color(&pos, &normal, &reflect_dir, scene);
-        natural_color = natural_color + BACKGROUND;
+        let natural_color = thing.natural_color(&pos, &normal, &reflect_dir, scene);
+        natural_color = natural_color + Color.Background;
 
-        let reflected_color = GREY;
+        let reflected_color = Color.Grey;
         if (depth < scene.max_depth) {
-            reflected_color = self.thing.reflection_color(&pos, &reflect_dir, scene, depth);
+            reflected_color = thing.reflection_color(&pos, &reflect_dir, scene, depth);
         }
 
         return natural_color + reflected_color;
@@ -307,19 +296,18 @@ struct Scene {
     }
 
     fn free() -> void {
-        self.things.dispose();
-        self.lights.dispose();
+        things.dispose();
+        lights.dispose();
     }
 
     fn render(bitmap: Bitmap*) -> void {
         let ray: Ray;
-        ray.start = self.camera.pos;
+        ray.start = camera.pos;
         for (let y = 0; y < bitmap.height; y += 1) {
             let pixel = (Color32*)(&bitmap.data[y * bitmap.stride]);
             for (let x = 0; x < bitmap.width; x += 1) {
-                ray.dir = self.camera.get_point(x, y, bitmap.width, bitmap.height);
-                let color = ray.trace(self, 0);
-                *pixel = color.to_drawing_color();
+                ray.dir = camera.get_point(x, y, bitmap.width, bitmap.height);
+                *pixel = ray.trace(self, 0).to_drawing_color();
                 pixel += 1;
             }
         }
@@ -334,63 +322,55 @@ struct SurfaceProperties {
 
     static fn from_surface(surface: SurfaceKind, pos: Vector*) -> SurfaceProperties {
         if (surface == SurfaceKind.Shiny) {
-            return SurfaceProperties(WHITE, GREY, 0.7, 250.0);
+            return SurfaceProperties(Color.White, Color.Grey, 0.7, 250.0);
         }
 
         let tile = (int)(floor(pos.z) + floor(pos.x));
         if (tile % 2 != 0) {
-            return SurfaceProperties(WHITE, WHITE, 0.1, 150.0);
+            return SurfaceProperties(Color.White, Color.White, 0.1, 150.0);
         }
-        return SurfaceProperties(BLACK, WHITE, 0.7, 150.0);
+        return SurfaceProperties(Color.Black, Color.White, 0.7, 150.0);
     }
 }
 
 const FAR_AWAY = 1000000.0;
-const WHITE = Color { r: 1.0, g: 1.0, b: 1.0 };
-const GREY = Color { r: 0.5, g: 0.5, b: 0.5 };
-const BLACK = Color { r: 0.0, g: 0.0, b: 0.0 };
-const BACKGROUND = BLACK;
+
+struct BenchmarkOptions {
+    width: int;
+    height: int;
+    output: const char*;
+
+    static fn parse(argc: int, argv: char**) -> BenchmarkOptions {
+        let options = BenchmarkOptions(500, 500, "cx-raytracer.bmp");
+        for (let i = 1; i + 1 < argc; i++) {
+            let name: StringView = argv[i];
+            let value: StringView = argv[i + 1];
+            let dimension = value.parse_int().unwrap_or(0);
+
+            if (value.is_empty() || value.starts_with("--")) {
+                continue;
+            }
+
+            if (name == "--output") {
+                options.output = value.data;
+            }
+            else if (name == "--width" && dimension > 0) {
+                options.width = dimension;
+            }
+            else if (name == "--height" && dimension > 0) {
+                options.height = dimension;
+            }
+            i++;
+        }
+        return options;
+    }
+}
 
 fn main(argc: int, argv: char**) -> int {
-    let width = 500;
-    let height = 500;
-    let output = "cx-raytracer.bmp";
-    for (let i = 1; i < argc; i += 2) {
-        if (i + 1 >= argc) {
-            fprintf(stderr, "Missing value for %s\n", argv[i]);
-            return 1;
-        }
-        if (strcmp(argv[i], "--width") == 0 || strcmp(argv[i], "--height") == 0) {
-            let end: char* = null;
-            let value = strtol(argv[i + 1], &end, 10);
-            if (end == argv[i + 1] || *end != 0 || value <= 0 || value > 2147483647) {
-                fprintf(stderr, "Invalid image dimension: %s\n", argv[i + 1]);
-                return 1;
-            }
-            if (strcmp(argv[i], "--width") == 0) {
-                width = (int)value;
-            }
-            else {
-                height = (int)value;
-            }
-        }
-        else if (strcmp(argv[i], "--output") == 0) {
-            output = argv[i + 1];
-        }
-        else {
-            fprintf(stderr, "Unknown option: %s\n", argv[i]);
-            return 1;
-        }
-    }
-    // std.bitmap uses signed 32-bit stride and allocation arithmetic.
-    if (width > (2147483647 - 54) / 4 / height) {
-        fprintf(stderr, "Image dimensions are too large\n");
-        return 1;
-    }
-
+    let options = BenchmarkOptions.parse(argc, argv);
     let start = clock();
     using let scene = Scene.standard();
-    using let bitmap = Bitmap.create(width, height);
+    using let bitmap = Bitmap.create(options.width, options.height);
     if (bitmap.data == null) {
         fprintf(stderr, "Could not allocate the bitmap\n");
         return 1;
@@ -398,9 +378,9 @@ fn main(argc: int, argv: char**) -> int {
     scene.render(&bitmap);
     let elapsed = ((double)clock() - (double)start) * 1000.0 / (double)CLOCKS_PER_SEC;
 
-    bitmap.save(output);
+    bitmap.save(options.output);
 
     printf("render time_ms=%.4f width=%d height=%d output=\"%s\"\n",
-        elapsed, width, height, output);
+        elapsed, options.width, options.height, options.output);
     return 0;
 }
