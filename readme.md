@@ -58,11 +58,12 @@ The runner compiles TypeScript with `tsc` during the build step and times the em
 
 The Kotlin rows come from a separate Windows run with Kotlin 2.2.21. Kotlin/JVM needs `kotlinc` and Java 11 or newer on `PATH`. The runner compiles a self-contained JAR and uses a 64 MB heap limit with Serial GC.
 
-The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark runs with .NET SDK 10.0.400. Scala was rerun on Windows with OpenJDK 21.0.3. The Scala build packages a standalone JAR, and the runner times its execution with `java -jar`. Swift was rerun with Swift 6.3.2 and `-O`, and C and C++ with TDM-GCC 10.3.0 and `-O3`. Ada was rerun with GNAT 10.3.0 and `-O3`. PHP was rerun with PHP 8.4.5, the OPcache DLL explicitly loaded, and tracing JIT active with a 64 MB buffer. Go was rerun with Go 1.23.1 and direct BMP output. CX was measured with the compiler from checkout `4d1af25` and GCC `-O2`. The Pascal sample was rerun with Free Pascal 3.2.2 and `-O2`. These rows average the last 11 of 12 runs, and peak memory covers all 12.
+The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark runs with .NET SDK 10.0.400. Scala was rerun on Windows with OpenJDK 21.0.3. The Scala build packages a standalone JAR, and the runner times its execution with `java -jar`. Swift was rerun with Swift 6.3.2 and `-O`, and C and C++ with TDM-GCC 10.3.0 and `-O3`. Ada was rerun with GNAT 10.3.0 and `-O3`. PHP was rerun with PHP 8.4.5, the OPcache DLL explicitly loaded, and tracing JIT active with a 64 MB buffer. Go was rerun with Go 1.23.1 and direct BMP output. CX was measured with the compiler from checkout `4d1af25` and GCC `-O2`. The Pascal sample was rerun with Free Pascal 3.2.2 and `-O2`. Zig was rerun with Zig 0.16.0 in ReleaseFast mode. These rows average the last 11 of 12 runs, and peak memory covers all 12.
 
 | Sample | Render time | Process time | Peak memory |
 | --- | ---: | ---: | ---: |
-| C | 36 ms | 41 ms | 1.66 MB |
+| Zig | 31 ms | 38 ms | 6.28 MB |
+| C | 32 ms | 37 ms | 1.66 MB |
 | C++ | 37 ms | 43 ms | 1.76 MB |
 | Mojo (WSL) | 37 ms | 48 ms | 11.7 MiB |
 | Nim | 40 ms | 51 ms | 2.29 MB |
@@ -75,7 +76,6 @@ The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark r
 | Odin | 55 ms | 62 ms | 6.12 MB |
 | Fortran | 58 ms | 82 ms | 2.14 MB |
 | Crystal | 70 ms | 84 ms | 7.19 MB |
-| Zig | 77 ms | 85 ms | 6.41 MB |
 | Go | 83 ms | 91 ms | 18.40 MB |
 | Ada | 90 ms | 120 ms | 1.89 MB |
 | Dart | 102 ms | 119 ms | 11.77 MB |

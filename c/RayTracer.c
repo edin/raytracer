@@ -427,17 +427,6 @@ Color TraceRay(Ray *ray, Scene *scene, int depth)
     return (isect.thing != NULL) ? Shade(&isect, scene, depth) : background;
 }
 
-Color GetReflectionColor(Thing* thing, Vector *pos, Vector *normal, Vector *rd, Scene *scene, int depth)
-{
-    Ray ray = CreateRay(*pos, *rd);
-    Color color = TraceRay(&ray, scene, depth + 1);
-
-    SurfaceProperties properties;
-    GetSurfaceProperties(thing->surface, pos, &properties);
-
-    return ScaleColor(&color, properties.reflect);
-}
-
 static double PowerInt(double base, unsigned int exponent)
 {
     double result = 1.0;
@@ -465,14 +454,11 @@ static int IsShadowed(Ray *ray, Scene *scene, double lightDistance)
     return 0;
 }
 
-Color GetNaturalColor(Thing* thing, Vector *pos, Vector *norm, Vector *rd, Scene *scene)
+static Color GetNaturalColor(SurfaceProperties *surface, Vector *pos, Vector *norm, Vector *rd, Scene *scene)
 {
     Color resultColor = black;
-    SurfaceProperties sp;
-    GetSurfaceProperties(thing->surface, pos, &sp);
-
     Vector reflectionUnit = VectorNorm(*rd);
-    int hasDiffuse = sp.diffuse.r != 0.0 || sp.diffuse.g != 0.0 || sp.diffuse.b != 0.0;
+    int hasDiffuse = surface->diffuse.r != 0.0 || surface->diffuse.g != 0.0 || surface->diffuse.b != 0.0;
 
     for (int i = 0; i < scene->lightCount; i++)
     {
@@ -497,12 +483,12 @@ Color GetNaturalColor(Thing* thing, Vector *pos, Vector *norm, Vector *rd, Scene
         if (lit)
         {
             diffuseColor = ScaleColor(&light->color, illumination);
-            ColorMultiplySelf(&diffuseColor, &sp.diffuse);
+            ColorMultiplySelf(&diffuseColor, &surface->diffuse);
         }
         if (shiny)
         {
-            specularColor = ScaleColor(&light->color, PowerInt(specular, sp.roughness));
-            ColorMultiplySelf(&specularColor, &sp.specular);
+            specularColor = ScaleColor(&light->color, PowerInt(specular, surface->roughness));
+            ColorMultiplySelf(&specularColor, &surface->specular);
         }
 
         Color contribution = ColorAdd(&diffuseColor, &specularColor);
@@ -523,10 +509,18 @@ Color Shade(Intersection  *isect, Scene *scene, int depth)
 
     Vector reflectDir = VectorSub(&d, &normalScaled);
 
-    Color naturalColor = GetNaturalColor(isect->thing, &pos, &normal, &reflectDir, scene);
+    SurfaceProperties surface;
+    GetSurfaceProperties(isect->thing->surface, &pos, &surface);
+    Color naturalColor = GetNaturalColor(&surface, &pos, &normal, &reflectDir, scene);
     naturalColor = ColorAdd(&background, &naturalColor);
 
-    Color reflectedColor = (depth >= scene->maxDepth) ? grey : GetReflectionColor(isect->thing, &pos, &normal, &reflectDir, scene, depth);
+    Color reflectedColor = grey;
+    if (depth < scene->maxDepth)
+    {
+        Ray reflectedRay = CreateRay(pos, reflectDir);
+        Color reflected = TraceRay(&reflectedRay, scene, depth + 1);
+        reflectedColor = ScaleColor(&reflected, surface.reflect);
+    }
 
     return ColorAdd(&naturalColor, &reflectedColor);
 }

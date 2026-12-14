@@ -128,7 +128,6 @@ const White = Color.init(1.0, 1.0, 1.0);
 const Grey = Color.init(0.5, 0.5, 0.5);
 const Black = Color.init(0.0, 0.0, 0.0);
 const Background = Black;
-const DefaultColor = Black;
 
 const Camera = struct {
     forward: Vector,
@@ -173,7 +172,7 @@ const SurfaceProperties = struct {
     diffuse: Color,
     specular: Color,
     reflect: f64,
-    roughness: f64,
+    roughness: u8,
 };
 
 const Light = struct {
@@ -208,7 +207,7 @@ fn GetSurface(thing: Thing) Surface {
     };
 }
 
-fn GetIntersection(thing: Thing, ray: Ray) ?Intersection {
+fn GetIntersectionDistance(thing: Thing, ray: Ray) ?f64 {
     return switch (thing) {
         Thing.Plane => |plane| {
             const denom = plane.norm.dot(ray.dir);
@@ -216,7 +215,7 @@ fn GetIntersection(thing: Thing, ray: Ray) ?Intersection {
                 return null;
             }
             const dist = (plane.norm.dot(ray.start) + plane.offset) / (-denom);
-            return Intersection.init(thing, ray, dist);
+            return dist;
         },
         Thing.Sphere => |sphere| {
             const eo = sphere.center.sub(ray.start);
@@ -231,7 +230,7 @@ fn GetIntersection(thing: Thing, ray: Ray) ?Intersection {
             if (dist == 0) {
                 return null;
             }
-            return Intersection.init(thing, ray, dist);
+            return dist;
         },
     };
 }
@@ -243,7 +242,7 @@ fn GetSurfaceProperties(surface: Surface, pos: Vector) SurfaceProperties {
                 .diffuse = White,
                 .specular = Grey,
                 .reflect = 0.7,
-                .roughness = 250.0,
+                .roughness = 250,
             };
         },
         Surface.CheckerboardSurface => {
@@ -258,7 +257,7 @@ fn GetSurfaceProperties(surface: Surface, pos: Vector) SurfaceProperties {
                 .diffuse = color,
                 .specular = White,
                 .reflect = reflect,
-                .roughness = 150.0,
+                .roughness = 150,
             };
         },
     };
@@ -351,16 +350,26 @@ fn writeIntLittle(writer: *std.Io.Writer, comptime T: type, value: T) !void {
 
 pub fn GetClosestIntersection(scene: Scene, ray: Ray) ?Intersection {
     var closest: f64 = FarAway;
-    var closestInter: ?Intersection = null;
-
+    var hit: ?Thing = null;
     for (scene.things) |thing| {
-        const isect = GetIntersection(thing, ray);
-        if (isect != null and isect.?.dist < closest) {
-            closestInter = isect;
-            closest = isect.?.dist;
+        if (GetIntersectionDistance(thing, ray)) |distance| {
+            if (distance < closest) {
+                closest = distance;
+                hit = thing;
+            }
         }
     }
-    return closestInter;
+    return if (hit) |thing| Intersection.init(thing, ray, closest) else null;
+}
+
+fn IsShadowed(scene: Scene, ray: Ray, lightDistance: f64) bool {
+    const limit = @min(FarAway, lightDistance);
+    for (scene.things) |thing| {
+        if (GetIntersectionDistance(thing, ray)) |distance| {
+            if (distance < limit) return true;
+        }
+    }
+    return false;
 }
 
 pub fn TraceRay(scene: Scene, ray: Ray, depth: i32) Color {
@@ -393,40 +402,43 @@ pub fn GetReflectionColor(scene: Scene, thing: Thing, pos: Vector, reflectDir: V
     return TraceRay(scene, ray, depth + 1).scale(surface.reflect);
 }
 
+fn PowerInt(base: f64, exponent: u8) f64 {
+    var factor = base;
+    var remaining = exponent;
+    var result: f64 = 1.0;
+    while (remaining != 0) : (remaining >>= 1) {
+        if ((remaining & 1) != 0) result *= factor;
+        factor *= factor;
+    }
+    return result;
+}
+
 pub fn GetNaturalColor(scene: Scene, thing: Thing, pos: Vector, norm: Vector, rd: Vector) Color {
     var resultColor = Black;
     const surface = GetSurfaceProperties(GetSurface(thing), pos);
     const rayDirNormal = rd.norm();
 
-    const colDiffuse = surface.diffuse;
-    const colSpecular = surface.specular;
+    const diffuse = surface.diffuse;
+    const hasDiffuse = diffuse.r != 0.0 or diffuse.g != 0.0 or diffuse.b != 0.0;
 
     for (scene.lights) |light| {
-        const ldis = light.pos.sub(pos);
-        const livec = ldis.norm();
-        const ray = Ray.init(pos, livec);
+        const offset = light.pos.sub(pos);
+        const lightDistance = offset.mag();
+        const inverseLength = if (lightDistance == 0.0) FarAway else 1.0 / lightDistance;
+        const direction = offset.scale(inverseLength);
+        const illumination = direction.dot(norm);
+        const specular = direction.dot(rayDirNormal);
+        const lit = hasDiffuse and illumination > 0.0;
+        const shiny = specular > 0.0;
 
-        const isect = GetClosestIntersection(scene, ray);
-        const isInShadow = isect != null and isect.?.dist < ldis.mag();
+        if ((!lit and !shiny) or IsShadowed(scene, Ray.init(pos, direction), lightDistance)) continue;
 
-        if (!isInShadow) {
-            const illum = livec.dot(norm);
-            const specular = livec.dot(rayDirNormal);
-
-            var lcolor = DefaultColor;
-            var scolor = DefaultColor;
-
-            if (illum > 0) {
-                lcolor = light.color.scale(illum);
-            }
-            if (specular > 0) {
-                scolor = light.color.scale(std.math.pow(f64, specular, surface.roughness));
-            }
-
-            lcolor = lcolor.mul(colDiffuse);
-            scolor = scolor.mul(colSpecular);
-
-            resultColor = resultColor.add(lcolor).add(scolor);
+        if (lit) {
+            resultColor = resultColor.add(light.color.scale(illumination).mul(diffuse));
+        }
+        if (shiny) {
+            const highlight = light.color.scale(PowerInt(specular, surface.roughness));
+            resultColor = resultColor.add(highlight.mul(surface.specular));
         }
     }
 
