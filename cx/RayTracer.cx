@@ -1,9 +1,9 @@
 import c.math;
 import c.stdint;
 import c.stdio;
-import c.time;
 import std.args;
 import std.bitmap;
+import std.time;
 
 enum SurfaceKind {
     Shiny,
@@ -33,8 +33,8 @@ struct Vector {
         return *self * div;
     }
 
-    fn dot(other: Vector*) =>
-        (x * other.x) + (y * other.y) + (z * other.z);
+    fn dot(other: Vector) =>
+        x * other.x + y * other.y + z * other.z;
 
     fn operator +(other: Vector) =>
         Vector(x + other.x, y + other.y, z + other.z);
@@ -83,12 +83,12 @@ struct Camera {
         return camera;
     }
 
-    fn get_point(x: int, y: int, screen_width: int, screen_height: int) -> Vector {
-        let recenter_x = (x - screen_width / 2.0) / 2.0 / screen_height;
-        let recenter_y = -(y - screen_height / 2.0) / 2.0 / screen_height;
+    fn ray_for(x: int, y: int, width: int, height: int) -> Ray {
+        let recenter_x = (x - width / 2.0) / 2.0 / height;
+        let recenter_y = -(y - height / 2.0) / 2.0 / height;
 
         let offset = right * recenter_x + up * recenter_y;
-        return (forward + offset).norm();
+        return Ray(pos, (forward + offset).norm());
     }
 }
 
@@ -120,7 +120,7 @@ struct Ray {
         return false;
     }
 
-    fn trace(scene: Scene*, depth: int) -> Color {
+    fn trace(scene: Scene*, depth: int = 0) -> Color {
         let isect = intersections(scene);
         if (isect.thing != null) {
             return isect.shade(scene, depth);
@@ -159,9 +159,9 @@ enum union Thing {
         }
     }
 
-    fn normal(pos: Vector*) -> Vector {
+    fn normal(pos: Vector) -> Vector {
         match self {
-            Sphere: sphere => return (*pos - sphere.center).norm();
+            Sphere: sphere => return (pos - sphere.center).norm();
             Plane: plane => return plane.norm;
         }
     }
@@ -170,11 +170,11 @@ enum union Thing {
         match self {
             Sphere: sphere => {
                 let eo = sphere.center - ray.start;
-                let v = eo.dot(&ray.dir);
+                let v = eo.dot(ray.dir);
                 let dist = 0.0;
 
                 if (v >= 0.0) {
-                    let disc = sphere.radius2 - (eo.dot(&eo) - (v * v));
+                    let disc = sphere.radius2 - (eo.dot(eo) - v * v);
                     if (disc >= 0.0) {
                         dist = v - sqrt(disc);
                     }
@@ -185,58 +185,14 @@ enum union Thing {
                 }
             }
             Plane: plane => {
-                let denom = plane.norm.dot(&ray.dir);
+                let denom = plane.norm.dot(ray.dir);
                 if (denom <= 0.0) {
-                    return (plane.norm.dot(&ray.start) + plane.offset) / (-denom);
+                    return (plane.norm.dot(ray.start) + plane.offset) / (-denom);
                 }
             }
         }
 
         return FAR_AWAY;
-    }
-
-    fn reflection_color(pos: Vector*, rd: Vector*, scene: Scene*, depth: int) -> Color {
-        let color = Ray(*pos, *rd).trace(scene, depth + 1);
-        let properties = SurfaceProperties.from_surface(surface(), pos);
-        return color * properties.reflect;
-    }
-
-    fn natural_color(pos: Vector*, norm: Vector*, rd: Vector*, scene: Scene*) -> Color {
-        let result_color = Color.Black;
-
-        let sp = SurfaceProperties.from_surface(surface(), pos);
-        let reflection_unit = rd.norm();
-        let has_diffuse = sp.diffuse.r != 0.0 || sp.diffuse.g != 0.0 || sp.diffuse.b != 0.0;
-
-        foreach light in scene.lights {
-            let offset = light.pos - *pos;
-            let light_distance = offset.length();
-            let inverse_length = (light_distance == 0.0) ? FAR_AWAY : 1.0 / light_distance;
-            let direction = offset * inverse_length;
-            let illumination = direction.dot(norm);
-            let specular = direction.dot(&reflection_unit);
-            let lit = has_diffuse && illumination > 0.0;
-            let shiny = specular > 0.0;
-            if (!lit && !shiny) {
-                continue;
-            }
-
-            if (Ray(*pos, direction).is_shadowed(scene, light_distance)) {
-                continue;
-            }
-
-            let diffuse_color = Color.Black;
-            let specular_color = Color.Black;
-            if (lit) {
-                diffuse_color = light.color * illumination * sp.diffuse;
-            }
-            if (shiny) {
-                specular_color = light.color * pow(specular, sp.roughness) * sp.specular;
-            }
-            result_color = result_color + (diffuse_color + specular_color);
-        }
-
-        return result_color;
     }
 }
 
@@ -248,67 +204,57 @@ struct Intersection {
     fn shade(scene: Scene*, depth: int) -> Color {
         let d = ray.dir;
         let pos = d * dist + ray.start;
-        let normal = thing.normal(&pos);
-        let reflect_dir = d - normal * (2.0 * normal.dot(&d));
+        let normal = thing.normal(pos);
+        let reflection = Ray(pos, d - normal * (2.0 * normal.dot(d)));
 
-        let natural_color = thing.natural_color(&pos, &normal, &reflect_dir, scene);
-        natural_color = natural_color + Color.Background;
+        let material = SurfaceProperties.from_surface(thing.surface(), pos);
+        let natural = material.natural_color(normal, &reflection, scene);
 
-        let reflected_color = Color.Grey;
+        let reflected = Color.Grey;
         if (depth < scene.max_depth) {
-            reflected_color = thing.reflection_color(&pos, &reflect_dir, scene, depth);
+            reflected = reflection.trace(scene, depth + 1) * material.reflect;
         }
 
-        return natural_color + reflected_color;
+        return natural + Color.Background + reflected;
     }
 }
 
 struct Light {
     pos: Vector;
     color: Color;
-
 }
 
 struct Scene {
     max_depth: int;
-    things: Vec<Thing>;
-    lights: Vec<Light>;
+    things: Thing[3];
+    lights: Light[4];
     camera: Camera;
 
     static fn standard() -> Scene {
-        let things = Vec<Thing>.with_capacity(3);
-        let lights = Vec<Light>.with_capacity(4);
-
-        things.add(Thing.plane(Vector(0.0, 1.0, 0.0), 0.0, SurfaceKind.Checkerboard));
-        things.add(Thing.sphere(Vector(0.0, 1.0, -0.25), 1.0, SurfaceKind.Shiny));
-        things.add(Thing.sphere(Vector(-1.0, 0.5, 1.5), 0.5, SurfaceKind.Shiny));
-        lights.add(Light(Vector(-2.0, 2.5, 0.0), Color(0.49, 0.07, 0.07)));
-        lights.add(Light(Vector(1.5, 2.5, 1.5), Color(0.07, 0.07, 0.49)));
-        lights.add(Light(Vector(1.5, 2.5, -1.5), Color(0.07, 0.49, 0.071)));
-        lights.add(Light(Vector(0.0, 3.5, 0.0), Color(0.21, 0.21, 0.35)));
-
         return Scene {
             max_depth: 5,
-            things: things,
-            lights: lights,
+            things: {
+                Thing.plane(Vector(0.0, 1.0, 0.0), 0.0, SurfaceKind.Checkerboard),
+                Thing.sphere(Vector(0.0, 1.0, -0.25), 1.0, SurfaceKind.Shiny),
+                Thing.sphere(Vector(-1.0, 0.5, 1.5), 0.5, SurfaceKind.Shiny),
+            },
+            lights: {
+                Light(Vector(-2.0, 2.5, 0.0), Color(0.49, 0.07, 0.07)),
+                Light(Vector(1.5, 2.5, 1.5), Color(0.07, 0.07, 0.49)),
+                Light(Vector(1.5, 2.5, -1.5), Color(0.07, 0.49, 0.071)),
+                Light(Vector(0.0, 3.5, 0.0), Color(0.21, 0.21, 0.35)),
+            },
             camera: Camera.looking_at(Vector(3.0, 2.0, 4.0), Vector(-1.0, 0.5, 0.0))
         };
     }
 
-    fn free() -> void {
-        things.dispose();
-        lights.dispose();
-    }
-
     fn render(bitmap: Bitmap*) -> void {
-        let ray: Ray;
-        ray.start = camera.pos;
-        for (let y = 0; y < bitmap.height; y += 1) {
-            let pixel = (Color32*)(&bitmap.data[y * bitmap.stride]);
-            for (let x = 0; x < bitmap.width; x += 1) {
-                ray.dir = camera.get_point(x, y, bitmap.width, bitmap.height);
-                *pixel = ray.trace(self, 0).to_drawing_color();
-                pixel += 1;
+        for (let y = 0; y < bitmap.height; y++) {
+            let row = bitmap.row(y);
+
+            for (let x = 0; x < bitmap.width; x++) {
+                let ray = camera.ray_for(x, y, bitmap.width, bitmap.height);
+                row[x] = ray.trace(self).to_drawing_color();
             }
         }
     }
@@ -320,7 +266,44 @@ struct SurfaceProperties {
     reflect: double;
     roughness: double;
 
-    static fn from_surface(surface: SurfaceKind, pos: Vector*) -> SurfaceProperties {
+    fn natural_color(normal: Vector, reflection: Ray*, scene: Scene*) -> Color {
+        let result_color = Color.Black;
+        let pos = reflection.start;
+        let reflection_unit = reflection.dir.norm();
+        let has_diffuse = diffuse.r != 0.0 || diffuse.g != 0.0 || diffuse.b != 0.0;
+
+        foreach light in scene.lights {
+            let offset = light.pos - pos;
+            let light_distance = offset.length();
+            let inverse_length = (light_distance == 0.0) ? FAR_AWAY : 1.0 / light_distance;
+            let direction = offset * inverse_length;
+            let illumination = direction.dot(normal);
+            let specular_dot = direction.dot(reflection_unit);
+            let lit = has_diffuse && illumination > 0.0;
+            let shiny = specular_dot > 0.0;
+            if (!lit && !shiny) {
+                continue;
+            }
+
+            if (Ray(pos, direction).is_shadowed(scene, light_distance)) {
+                continue;
+            }
+
+            let diffuse_color = Color.Black;
+            let specular_color = Color.Black;
+            if (lit) {
+                diffuse_color = light.color * illumination * diffuse;
+            }
+            if (shiny) {
+                specular_color = light.color * pow(specular_dot, roughness) * specular;
+            }
+            result_color = result_color + (diffuse_color + specular_color);
+        }
+
+        return result_color;
+    }
+
+    static fn from_surface(surface: SurfaceKind, pos: Vector) -> SurfaceProperties {
         if (surface == SurfaceKind.Shiny) {
             return SurfaceProperties(Color.White, Color.Grey, 0.7, 250.0);
         }
@@ -340,11 +323,11 @@ fn run(args: Args) -> Result<int, Error> {
     let height = args.get("--height", 500, min: 1);
     let output = args.get("--output", "cx-raytracer.bmp");
 
-    let start = clock();
-    using let scene = Scene.standard();
+    let stopwatch = Stopwatch.start();
+    let scene = Scene.standard();
     using let bitmap = try Bitmap.create(width, height);
     scene.render(&bitmap);
-    let elapsed = ((double)clock() - (double)start) * 1000.0 / (double)CLOCKS_PER_SEC;
+    let elapsed = stopwatch.elapsed_ms();
 
     try bitmap.save(output);
 
