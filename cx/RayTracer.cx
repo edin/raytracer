@@ -299,11 +299,12 @@ struct SurfaceProperties {
         return result_color;
     }
 
-    static fn from_surface(surface: SurfaceKind, pos: Vector) -> SurfaceProperties {
-        if (surface == SurfaceKind.Shiny) {
-            return SurfaceProperties(Color.White, Color.Grey, 0.7, 250.0);
-        }
+    static fn from_surface(surface: SurfaceKind, pos: Vector) => match surface {
+        Shiny => SurfaceProperties(Color.White, Color.Grey, 0.7, 250.0),
+        Checkerboard => SurfaceProperties.checkerboard(pos),
+    };
 
+    static fn checkerboard(pos: Vector) -> SurfaceProperties {
         let tile = (int)(floor(pos.z) + floor(pos.x));
         if (tile % 2 != 0) {
             return SurfaceProperties(Color.White, Color.White, 0.1, 150.0);
