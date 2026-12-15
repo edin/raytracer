@@ -152,19 +152,15 @@ enum union Thing {
     static fn plane(norm: Vector, offset: double, surface: SurfaceKind) =>
         Thing.Plane(surface, offset, norm);
 
-    fn surface() -> SurfaceKind {
-        match self {
-            Sphere: sphere => return sphere.surface;
-            Plane: plane => return plane.surface;
-        }
-    }
+    fn surface() => match self {
+        Sphere: sphere => sphere.surface,
+        Plane: plane => plane.surface,
+    };
 
-    fn normal(pos: Vector) -> Vector {
-        match self {
-            Sphere: sphere => return (pos - sphere.center).norm();
-            Plane: plane => return plane.norm;
-        }
-    }
+    fn normal(pos: Vector) => match self {
+        Sphere: sphere => (pos - sphere.center).norm(),
+        Plane: plane => plane.norm,
+    };
 
     fn intersection_distance(ray: Ray*) -> double {
         match self {
