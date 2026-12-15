@@ -2,6 +2,7 @@ import c.math;
 import c.stdint;
 import c.stdio;
 import c.time;
+import std.args;
 import std.bitmap;
 
 enum SurfaceKind {
@@ -21,8 +22,7 @@ struct Vector {
             x * other.y - y * other.x
         );
 
-    fn length() =>
-        sqrt(x * x + y * y + z * z);
+    fn length() => sqrt(x * x + y * y + z * z);
 
     fn operator *(k: double) =>
         Vector(k * x, k * y, k * z);
@@ -335,52 +335,29 @@ struct SurfaceProperties {
 
 const FAR_AWAY = 1000000.0;
 
-struct BenchmarkOptions {
-    width: int;
-    height: int;
-    output: const char*;
+fn run(args: Args) -> Result<int, Error> {
+    let width = args.get("--width", 500, min: 1);
+    let height = args.get("--height", 500, min: 1);
+    let output = args.get("--output", "cx-raytracer.bmp");
 
-    static fn parse(argc: int, argv: char**) -> BenchmarkOptions {
-        let options = BenchmarkOptions(500, 500, "cx-raytracer.bmp");
-        for (let i = 1; i + 1 < argc; i++) {
-            let name: StringView = argv[i];
-            let value: StringView = argv[i + 1];
-            let dimension = value.parse_int().unwrap_or(0);
-
-            if (value.is_empty() || value.starts_with("--")) {
-                continue;
-            }
-
-            if (name == "--output") {
-                options.output = value.data;
-            }
-            else if (name == "--width" && dimension > 0) {
-                options.width = dimension;
-            }
-            else if (name == "--height" && dimension > 0) {
-                options.height = dimension;
-            }
-            i++;
-        }
-        return options;
-    }
-}
-
-fn main(argc: int, argv: char**) -> int {
-    let options = BenchmarkOptions.parse(argc, argv);
     let start = clock();
     using let scene = Scene.standard();
-    using let bitmap = Bitmap.create(options.width, options.height);
-    if (bitmap.data == null) {
-        fprintf(stderr, "Could not allocate the bitmap\n");
-        return 1;
-    }
+    using let bitmap = try Bitmap.create(width, height);
     scene.render(&bitmap);
     let elapsed = ((double)clock() - (double)start) * 1000.0 / (double)CLOCKS_PER_SEC;
 
-    bitmap.save(options.output);
+    try bitmap.save(output);
 
     printf("render time_ms=%.4f width=%d height=%d output=\"%s\"\n",
-        elapsed, options.width, options.height, options.output);
-    return 0;
+        elapsed, width, height, output);
+    return Result.ok<int, Error>(0);
+}
+
+fn main(argc: int, argv: char**) -> int {
+    let result = run(Args(argc, argv));
+    if (result.is_error()) {
+        fprintf(stderr, "%s\n", result.error.message);
+        return result.error.code;
+    }
+    return result.value;
 }
