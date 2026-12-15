@@ -333,7 +333,7 @@ fn run(args: Args) -> Result<int, Error> {
 
     printf("render time_ms=%.4f width=%d height=%d output=\"%s\"\n",
         elapsed, width, height, output);
-    return Result.ok<int, Error>(0);
+    return Result.ok(0);
 }
 
 fn main(argc: int, argv: char**) -> int {
