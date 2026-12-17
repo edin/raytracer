@@ -64,10 +64,10 @@ The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark r
 | --- | ---: | ---: | ---: |
 | Zig | 31 ms | 38 ms | 6.28 MB |
 | C | 32 ms | 37 ms | 1.66 MB |
+| CX (experimental) | 34 ms | 40 ms | 1.66 MB |
 | C++ | 37 ms | 43 ms | 1.76 MB |
 | Mojo (WSL) | 37 ms | 48 ms | 11.7 MiB |
 | Nim | 40 ms | 51 ms | 2.29 MB |
-| CX (experimental) | 41 ms | 48 ms | 1.66 MB |
 | D | 42 ms | 54 ms | 7.6 MB |
 | FreeBASIC | 43 ms | 49 ms | 5.8 MB |
 | Visual Basic | 53 ms | 125 ms | 8.61 MB |
@@ -112,7 +112,7 @@ Counts include blank lines, comments, and local helper units used by each render
 | C# | 538 |
 | C++ | 496 |
 | Crystal | 300 |
-| CX (experimental) | 343 |
+| CX (experimental) | 355 |
 | D | 508 |
 | Dart | 211 |
 | Delphi / Free Pascal | 783 |

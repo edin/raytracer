@@ -256,11 +256,23 @@ struct Scene {
     }
 }
 
+fn power_int(base: double, exponent: int) -> double {
+    let result = 1.0;
+    while (exponent > 0) {
+        if ((exponent & 1) != 0) {
+            result = result * base;
+        }
+        exponent = exponent >> 1;
+        base = base * base;
+    }
+    return result;
+}
+
 struct SurfaceProperties {
     diffuse: Color;
     specular: Color;
     reflect: double;
-    roughness: double;
+    roughness: int;
 
     fn natural_color(normal: Vector, reflection: Ray*, scene: Scene*) -> Color {
         let result_color = Color.Black;
@@ -291,7 +303,7 @@ struct SurfaceProperties {
                 diffuse_color = light.color * illumination * diffuse;
             }
             if (shiny) {
-                specular_color = light.color * pow(specular_dot, roughness) * specular;
+                specular_color = light.color * power_int(specular_dot, roughness) * specular;
             }
             result_color = result_color + (diffuse_color + specular_color);
         }
@@ -300,16 +312,16 @@ struct SurfaceProperties {
     }
 
     static fn from_surface(surface: SurfaceKind, pos: Vector) => match surface {
-        Shiny => SurfaceProperties(Color.White, Color.Grey, 0.7, 250.0),
+        Shiny => SurfaceProperties(Color.White, Color.Grey, 0.7, 250),
         Checkerboard => SurfaceProperties.checkerboard(pos),
     };
 
     static fn checkerboard(pos: Vector) -> SurfaceProperties {
         let tile = (int)(floor(pos.z) + floor(pos.x));
         if (tile % 2 != 0) {
-            return SurfaceProperties(Color.White, Color.White, 0.1, 150.0);
+            return SurfaceProperties(Color.White, Color.White, 0.1, 150);
         }
-        return SurfaceProperties(Color.Black, Color.White, 0.7, 150.0);
+        return SurfaceProperties(Color.Black, Color.White, 0.7, 150);
     }
 }
 
