@@ -58,7 +58,7 @@ The runner compiles TypeScript with `tsc` during the build step and times the em
 
 The Kotlin rows come from a separate Windows run with Kotlin 2.2.21. Kotlin/JVM needs `kotlinc` and Java 11 or newer on `PATH`. The runner compiles a self-contained JAR and uses a 64 MB heap limit with Serial GC.
 
-The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark runs with .NET SDK 10.0.400. Scala was rerun on Windows with OpenJDK 21.0.3. The Scala build packages a standalone JAR, and the runner times its execution with `java -jar`. Swift was rerun with Swift 6.3.2 and `-O`, and C and C++ with TDM-GCC 10.3.0 and `-O3`. Ada was rerun with GNAT 10.3.0 and `-O3`. PHP was rerun with PHP 8.4.5, the OPcache DLL explicitly loaded, and tracing JIT active with a 64 MB buffer. Go was rerun with Go 1.23.1 and direct BMP output. CX was measured with the compiler from checkout `4d1af25` and GCC `-O2`. The Pascal sample was rerun with Free Pascal 3.2.2 and `-O2`. Zig was rerun with Zig 0.16.0 in ReleaseFast mode. These rows average the last 11 of 12 runs, and peak memory covers all 12.
+The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark runs with .NET SDK 10.0.400. Scala was rerun on Windows with OpenJDK 21.0.3. The Scala build packages a standalone JAR, and the runner times its execution with `java -jar`. Swift was rerun with Swift 6.3.2 and `-O`, and C and C++ with TDM-GCC 10.3.0 and `-O3`. Ada was rerun with GNAT 10.3.0 and `-O3`. PHP was rerun with PHP 8.4.5, the OPcache DLL explicitly loaded, and tracing JIT active with a 64 MB buffer. Go was rerun with Go 1.23.1 and direct BMP output. CX was rerun with CX 0.2.0 and TDM-GCC 10.3.0 using `-O3`. The Pascal sample was rerun with Free Pascal 3.2.2 and `-O2`. Zig was rerun with Zig 0.16.0 in ReleaseFast mode. These rows average the last 11 of 12 runs, and peak memory covers all 12.
 
 | Sample | Render time | Process time | Peak memory |
 | --- | ---: | ---: | ---: |
@@ -67,9 +67,9 @@ The C#, F#, and Visual Basic rows were refreshed in separate Windows benchmark r
 | C++ | 37 ms | 43 ms | 1.76 MB |
 | Mojo (WSL) | 37 ms | 48 ms | 11.7 MiB |
 | Nim | 40 ms | 51 ms | 2.29 MB |
+| CX (experimental) | 41 ms | 48 ms | 1.66 MB |
 | D | 42 ms | 54 ms | 7.6 MB |
 | FreeBASIC | 43 ms | 49 ms | 5.8 MB |
-| CX (experimental) | 47 ms | 53 ms | 1.66 MB |
 | Visual Basic | 53 ms | 125 ms | 8.61 MB |
 | C# | 53 ms | 122 ms | 8.32 MB |
 | Rust | 54 ms | 61 ms | 1.72 MB |
@@ -112,7 +112,7 @@ Counts include blank lines, comments, and local helper units used by each render
 | C# | 538 |
 | C++ | 496 |
 | Crystal | 300 |
-| CX (experimental) | 487 |
+| CX (experimental) | 343 |
 | D | 508 |
 | Dart | 211 |
 | Delphi / Free Pascal | 783 |
